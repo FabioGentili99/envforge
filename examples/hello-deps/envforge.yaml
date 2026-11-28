@@ -1,12 +1,15 @@
-# Dependencies and health checks: "app" waits until "db" is healthy.
-# Nodes are declared in the "wrong" order on purpose: start order comes from dependsOn.
+# Dependencies, health checks, variables and volumes.
+#
+# - "app" waits until "db" is healthy (nodes are declared in the "wrong" order on purpose).
+# - The password comes from ${PG_PASSWORD} (.env or shell), defaulting to "secret".
+# - ./init is bind-mounted read-only, so Postgres creates the schema on first start.
+# - "pgdata" is a named volume: rows survive `envforge down` (use --volumes to wipe them).
 #
 #   envforge plan   -f examples/hello-deps/envforge.yaml
 #   envforge up     -f examples/hello-deps/envforge.yaml
-#   envforge status -f examples/hello-deps/envforge.yaml
-#   envforge logs   -f examples/hello-deps/envforge.yaml --follow
+#   envforge logs   -f examples/hello-deps/envforge.yaml app --follow
 #   envforge exec   -f examples/hello-deps/envforge.yaml db psql -U postgres
-#   envforge down   -f examples/hello-deps/envforge.yaml
+#   envforge down   -f examples/hello-deps/envforge.yaml [--volumes]
 apiVersion: envforge/v1
 name: deps
 
@@ -15,13 +18,13 @@ nodes:
     image: postgres:17-alpine          # reused for its psql client
     dependsOn: [db]
     env:
-      PGPASSWORD: secret
+      PGPASSWORD: ${PG_PASSWORD:-secret}
     command:
       - sh
       - -c
       - |
         while true; do
-          psql -h db -U postgres -tAc "select 'connected to ' || version()" | cut -c1-60
+          echo "total visits: $(psql -h db -U postgres -qtAc 'INSERT INTO visits DEFAULT VALUES; SELECT count(*) FROM visits')"
           sleep 5
         done
     resources: { cpus: 0.25, memory: 64Mi }
@@ -29,8 +32,11 @@ nodes:
   - name: db
     image: postgres:17-alpine
     env:
-      POSTGRES_PASSWORD: secret
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-secret}
     ports: ["15432:5432"]              # reachable from the host at localhost:15432
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       # Check over TCP (-h localhost): during first-time init Postgres runs a
       # temporary server on the Unix socket only, which would look "ready" too early.

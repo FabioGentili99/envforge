@@ -52,6 +52,7 @@ func (s *Spec) Validate() error {
 		}
 		v.dependsOn(where, n, names)
 		v.ports(where, n, hostPorts)
+		v.volumes(where, n, s.Dir)
 		v.healthcheck(where, n.Healthcheck)
 	}
 
@@ -102,6 +103,21 @@ func (v *validator) ports(where string, n Node, seen map[string]string) {
 			continue
 		}
 		seen[key] = n.Name
+	}
+}
+
+func (v *validator) volumes(where string, n Node, dir string) {
+	targets := map[string]bool{}
+	for _, raw := range n.Volumes {
+		m, err := ParseVolume(raw, dir)
+		if err != nil {
+			v.add("%s: volumes: %v", where, err)
+			continue
+		}
+		if targets[m.Target] {
+			v.add("%s: volumes: %s is mounted twice", where, m.Target)
+		}
+		targets[m.Target] = true
 	}
 }
 

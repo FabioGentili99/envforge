@@ -22,3 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Images are pulled in parallel before anything is created.
 - ADRs 0019 (camelCase spec fields), 0020 (exec via docker CLI), 0021 (readiness and scheduling).
 - `examples/hello-deps`.
+- `${VAR}` / `${VAR:-default}` interpolation from the shell and a `.env` file next to the spec,
+  applied after parsing; bare `$VAR` in shell snippets is left alone (ADR-0022).
+- `volumes`: named volumes (`<env>-<name>`, reused across `up`, kept by `down`) and bind mounts
+  resolved relative to the spec; `envforge down --volumes`; `plan` lists volumes (ADR-0023).
+- A failed `up` removes only the volumes it created.

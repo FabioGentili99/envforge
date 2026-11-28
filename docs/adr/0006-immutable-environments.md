@@ -14,3 +14,5 @@ Live changes (adding nodes, resizing) are not required.
 ## Consequences
 
 Much simpler planner and executor (no partial-update reconciliation). Snapshots ([architecture §9](../architecture.md)) cover the "keep my data" need.
+
+Refined by [0023](0023-volume-lifecycle.md): named volumes deliberately outlive `down`.

@@ -129,6 +129,11 @@ There are three ways to define a node:
 
 Placement uses `host:` (default `local`). Resource limits use `resources: { cpus, memory }`.
 
+Other node fields: `command`, `env`, `ports`, `volumes` (named volumes or bind mounts, [ADR-0023](adr/0023-volume-lifecycle.md)),
+`dependsOn` and `healthcheck` ([ADR-0021](adr/0021-readiness-and-dependency-scheduling.md)).
+Field names are camelCase ([ADR-0019](adr/0019-camelcase-spec-fields.md)). String values may use
+`${VAR}` / `${VAR:-default}`, resolved from the shell and from a `.env` file next to the spec ([ADR-0022](adr/0022-variable-interpolation.md)).
+
 Every Docker resource gets these labels:
 `envforge.managed=true`, `envforge.env=<name>`, `envforge.node=<name>`, `envforge.host=<host>`.
 

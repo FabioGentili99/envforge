@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -13,7 +14,9 @@ import (
 	"time"
 
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/mount"
 	dnetwork "github.com/moby/moby/api/types/network"
+	"github.com/moby/moby/api/types/volume"
 	"github.com/moby/moby/client"
 
 	"github.com/FabioGentili99/envforge/internal/host"
@@ -38,6 +41,7 @@ type fakeDocker struct {
 	exitCode  map[string]int                      // container exits right after start
 	health    map[string][]container.HealthStatus // successive statuses; the last one repeats
 	logs      map[string]string                   // stdout content
+	volumes   map[string]map[string]string        // name -> labels
 }
 
 func newFake() *fakeDocker {
@@ -47,6 +51,7 @@ func newFake() *fakeDocker {
 		exitCode:  map[string]int{},
 		health:    map[string][]container.HealthStatus{},
 		logs:      map[string]string{},
+		volumes:   map[string]map[string]string{},
 	}
 }
 
@@ -348,7 +353,7 @@ func TestDownOnlyTouchesItsEnvironment(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := ex.Down(context.Background(), "demo"); err != nil {
+	if err := ex.Down(context.Background(), "demo", DownOptions{}); err != nil {
 		t.Fatalf("Down: %v", err)
 	}
 	if st, _ := ex.Status(context.Background(), "other"); len(st) != 4 || len(f.networks) != 1 {
@@ -408,5 +413,98 @@ func TestLogs(t *testing.T) {
 	if err := ex.Logs(context.Background(), "demo", LogsOptions{Nodes: []string{"ghost"}}, &buf); err == nil ||
 		!strings.Contains(err.Error(), `unknown node "ghost" (nodes: api, app, cache, db)`) {
 		t.Errorf("error = %v, want unknown node", err)
+	}
+}
+
+func (f *fakeDocker) VolumeCreate(_ context.Context, o client.VolumeCreateOptions) (client.VolumeCreateResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.volumes[o.Name] = o.Labels
+	return client.VolumeCreateResult{}, nil
+}
+
+func (f *fakeDocker) VolumeList(_ context.Context, o client.VolumeListOptions) (client.VolumeListResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var res client.VolumeListResult
+	for name, l := range f.volumes {
+		if matches(l, o.Filters) {
+			v := volume.Volume{Name: name, Labels: l}
+			res.Items = append(res.Items, v)
+		}
+	}
+	return res, nil
+}
+
+func (f *fakeDocker) VolumeRemove(_ context.Context, name string, _ client.VolumeRemoveOptions) (client.VolumeRemoveResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.volumes, name)
+	return client.VolumeRemoveResult{}, nil
+}
+
+func (f *fakeDocker) volumeNames() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	names := slices.Collect(maps.Keys(f.volumes))
+	slices.Sort(names)
+	return names
+}
+
+const volumeSpec = `
+apiVersion: envforge/v1
+name: vol
+nodes:
+  - name: db
+    image: postgres:17-alpine
+    volumes: ["pgdata:/var/lib/postgresql/data", "/srv/init:/docker-entrypoint-initdb.d:ro"]
+  - name: backup
+    image: alpine
+    volumes: ["pgdata:/backup:ro", "archive:/archive"]
+`
+
+func TestVolumesLifecycle(t *testing.T) {
+	f := newFake()
+	ex := newExecutor(f)
+	ctx := context.Background()
+	if err := ex.Up(ctx, mustParse(t, volumeSpec)); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.volumeNames(); !slices.Equal(got, []string{"vol-archive", "vol-pgdata"}) {
+		t.Fatalf("volumes = %v, want [vol-archive vol-pgdata] (shared volume created once)", got)
+	}
+
+	m := f.created["vol-db"].HostConfig.Mounts
+	if len(m) != 2 || m[0].Type != mount.TypeVolume || m[0].Source != "vol-pgdata" ||
+		m[1].Type != mount.TypeBind || m[1].Source != "/srv/init" || !m[1].ReadOnly {
+		t.Errorf("db mounts = %+v", m)
+	}
+
+	if err := ex.Down(ctx, "vol", DownOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.volumeNames(); len(got) != 2 {
+		t.Errorf("plain down must keep volumes, got %v", got)
+	}
+	if err := ex.Up(ctx, mustParse(t, volumeSpec)); err != nil { // reuses existing volumes
+		t.Fatal(err)
+	}
+	if err := ex.Down(ctx, "vol", DownOptions{RemoveVolumes: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.volumeNames(); len(got) != 0 {
+		t.Errorf("down --volumes must delete volumes, got %v", got)
+	}
+}
+
+func TestRollbackRemovesOnlyNewVolumes(t *testing.T) {
+	f := newFake()
+	f.volumes["vol-pgdata"] = labels.ForEnv("vol") // pre-existing, holds user data
+	f.failStart["vol-backup"] = true
+	if err := newExecutor(f).Up(context.Background(), mustParse(t, volumeSpec)); err == nil {
+		t.Fatal("expected error")
+	}
+	if got := f.volumeNames(); !slices.Equal(got, []string{"vol-pgdata"}) {
+		t.Errorf("after rollback volumes = %v, want only the pre-existing vol-pgdata", got)
 	}
 }

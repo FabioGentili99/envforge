@@ -69,13 +69,17 @@ func (e *Executor) Up(ctx context.Context, s *spec.Spec) (err error) {
 		return err
 	}
 
+	var newVolumes []string
 	defer func() {
 		if err == nil || e.KeepOnFailure {
 			return
 		}
 		e.logf("✗ failed, rolling back...\n")
 		// Use a context that survives cancellation: ctx may be the one that was cancelled (Ctrl+C).
-		if rbErr := e.Down(context.WithoutCancel(ctx), s.Name); rbErr != nil {
+		rbCtx := context.WithoutCancel(ctx)
+		// Remove only the volumes this run created: pre-existing ones hold user data.
+		rbErr := errors.Join(e.Down(rbCtx, s.Name, DownOptions{}), e.removeVolumes(rbCtx, newVolumes))
+		if rbErr != nil {
 			err = errors.Join(err, fmt.Errorf("rollback: %w", rbErr))
 		}
 	}()
@@ -86,9 +90,13 @@ func (e *Executor) Up(ctx context.Context, s *spec.Spec) (err error) {
 	}
 	e.logf("✓ network %s\n", network.Name(s.Name))
 
+	if newVolumes, err = e.ensureVolumes(ctx, s); err != nil {
+		return err
+	}
+
 	ids := make(map[string]string, len(s.Nodes))
 	for _, n := range s.Nodes {
-		if ids[n.Name], err = e.createNode(ctx, s.Name, netID, n); err != nil {
+		if ids[n.Name], err = e.createNode(ctx, s, netID, n); err != nil {
 			return err
 		}
 	}
@@ -97,9 +105,16 @@ func (e *Executor) Up(ctx context.Context, s *spec.Spec) (err error) {
 	return e.startAll(ctx, s, ids)
 }
 
-// Down removes every container and the network of an environment.
-// It only relies on labels, so it also works without the original spec.
-func (e *Executor) Down(ctx context.Context, env string) error {
+// DownOptions controls what Down removes.
+type DownOptions struct {
+	// RemoveVolumes also deletes the environment's named volumes and their data.
+	RemoveVolumes bool
+}
+
+// Down removes every container and the network of an environment, and its
+// named volumes if requested. It only relies on labels, so it also works
+// without the original spec.
+func (e *Executor) Down(ctx context.Context, env string, opts DownOptions) error {
 	ctrs, err := e.containers(ctx, env)
 	if err != nil {
 		return err
@@ -118,6 +133,16 @@ func (e *Executor) Down(ctx context.Context, env string) error {
 		errs = append(errs, err)
 	} else if removed {
 		e.logf("✓ removed network %s\n", network.Name(env))
+	}
+
+	vols, err := e.volumes(ctx, env)
+	switch {
+	case err != nil:
+		errs = append(errs, err)
+	case opts.RemoveVolumes:
+		errs = append(errs, e.removeVolumes(ctx, vols))
+	case len(vols) > 0:
+		e.logf("  kept %d volume(s) with their data: %v (delete with: envforge down --volumes)\n", len(vols), vols)
 	}
 	return errors.Join(errs...)
 }

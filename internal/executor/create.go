@@ -18,12 +18,17 @@ import (
 )
 
 // createNode creates (but does not start) the container for a node.
-func (e *Executor) createNode(ctx context.Context, env, netID string, n spec.Node) (string, error) {
+func (e *Executor) createNode(ctx context.Context, s *spec.Spec, netID string, n spec.Node) (string, error) {
+	env := s.Name
 	mem, err := spec.ParseMemory(n.Resources.Memory) // already validated
 	if err != nil {
 		return "", err
 	}
 	exposed, bindings, err := portConfig(n.Ports)
+	if err != nil {
+		return "", err
+	}
+	vms, err := s.Mounts(n)
 	if err != nil {
 		return "", err
 	}
@@ -41,6 +46,7 @@ func (e *Executor) createNode(ctx context.Context, env, netID string, n spec.Nod
 		},
 		HostConfig: &container.HostConfig{
 			PortBindings: bindings,
+			Mounts:       mounts(env, vms),
 			Resources: container.Resources{
 				NanoCPUs: int64(n.Resources.CPUs * 1e9),
 				Memory:   mem,

@@ -26,3 +26,5 @@ ADRs are never deleted. Superseded ones are marked as such.
 | [0019](0019-camelcase-spec-fields.md) | camelCase field names in envforge.yaml | Accepted |
 | [0020](0020-exec-delegates-to-docker-cli.md) | `exec` delegates to the docker CLI | Accepted |
 | [0021](0021-readiness-and-dependency-scheduling.md) | Readiness semantics and dependency scheduling | Accepted |
+| [0022](0022-variable-interpolation.md) | Variable interpolation in envforge.yaml | Accepted |
+| [0023](0023-volume-lifecycle.md) | Volume lifecycle | Accepted |

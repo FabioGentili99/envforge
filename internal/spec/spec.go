@@ -14,6 +14,10 @@ type Spec struct {
 	APIVersion string `yaml:"apiVersion"`
 	Name       string `yaml:"name"`
 	Nodes      []Node `yaml:"nodes"`
+
+	// Dir is the folder containing the spec file. Relative bind mounts are
+	// resolved against it. Not part of the YAML.
+	Dir string `yaml:"-"`
 }
 
 // Node is a single container in the environment.
@@ -33,6 +37,9 @@ type Node struct {
 	// Ports publishes container ports on the host: "8080", "8080:80",
 	// "127.0.0.1:8080:80", optionally suffixed with "/udp".
 	Ports []string `yaml:"ports"`
+	// Volumes mounts named volumes or host paths: "pgdata:/var/lib/postgresql/data",
+	// "./init:/docker-entrypoint-initdb.d:ro". Named volumes survive `down` (ADR-0023).
+	Volumes []string `yaml:"volumes"`
 	// Healthcheck defines when the node counts as ready. Without it, a node is
 	// ready as soon as it is running (or healthy, if its image has a HEALTHCHECK).
 	Healthcheck *Healthcheck `yaml:"healthcheck"`

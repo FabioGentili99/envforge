@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/FabioGentili99/envforge/internal/executor"
 	"github.com/FabioGentili99/envforge/internal/network"
 	"github.com/FabioGentili99/envforge/internal/spec"
 )
@@ -15,6 +16,7 @@ type Plan struct {
 	Env     string
 	Images  []string   // unique images to make available, sorted
 	Network string     // network to create
+	Volumes []string   // named volumes (created if missing), sorted
 	Waves   [][]string // node names grouped by dependency level
 	nodes   map[string]spec.Node
 }
@@ -31,8 +33,18 @@ func New(s *spec.Spec) (*Plan, error) {
 		if !slices.Contains(p.Images, n.Image) {
 			p.Images = append(p.Images, n.Image)
 		}
+		mounts, err := s.Mounts(n)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range mounts {
+			if v := executor.VolumeName(s.Name, m.Source); m.Type == spec.MountVolume && !slices.Contains(p.Volumes, v) {
+				p.Volumes = append(p.Volumes, v)
+			}
+		}
 	}
 	slices.Sort(p.Images)
+	slices.Sort(p.Volumes)
 	return p, nil
 }
 
@@ -44,6 +56,9 @@ func (p *Plan) Render(w io.Writer) {
 		fmt.Fprintf(w, "       - %s\n", img)
 	}
 	fmt.Fprintf(w, "  2. Create network %s\n", p.Network)
+	if len(p.Volumes) > 0 {
+		fmt.Fprintf(w, "     Create volumes if missing (existing data is kept): %s\n", strings.Join(p.Volumes, ", "))
+	}
 	fmt.Fprintf(w, "  3. Create %d containers\n", len(p.nodes))
 	fmt.Fprintf(w, "  4. Start nodes as soon as their dependencies are ready:\n")
 	for i, wave := range p.Waves {

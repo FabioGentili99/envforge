@@ -16,7 +16,7 @@
 - [x] `plan` (dependency waves), `--timeout`, parallel image pulls before anything is created
 - [x] `ports` with per-host conflict detection; `status` shows health and ports
 - [x] `logs` (multi-node, prefixed, `--follow`, `--tail`) and `exec` ([ADR-0020](adr/0020-exec-delegates-to-docker-cli.md))
-- [ ] `${VAR}` interpolation from `.env`, volumes
+- [x] `${VAR}` interpolation from `.env` ([ADR-0022](adr/0022-variable-interpolation.md)), named volumes + bind mounts, `down --volumes` ([ADR-0023](adr/0023-volume-lifecycle.md))
 - [ ] Catalog format + postgres, kafka, redis, nginx
 - [ ] Build nodes from public git repos
 - [ ] JSON Schema for editors

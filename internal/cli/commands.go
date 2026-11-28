@@ -86,9 +86,10 @@ func newUpCmd(opts *options) *cobra.Command {
 }
 
 func newDownCmd(opts *options) *cobra.Command {
+	var do executor.DownOptions
 	cmd := &cobra.Command{
 		Use:   "down",
-		Short: "Stop and remove the environment",
+		Short: "Stop and remove the environment (named volumes are kept)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			env, err := envName(opts)
@@ -98,11 +99,12 @@ func newDownCmd(opts *options) *cobra.Command {
 			return withDocker(cmd.Context(), func(d host.Docker) error {
 				cmd.Printf("Removing environment %q\n", env)
 				ex := &executor.Executor{Docker: d, Out: cmd.OutOrStdout()}
-				return ex.Down(cmd.Context(), env)
+				return ex.Down(cmd.Context(), env, do)
 			})
 		},
 	}
 	addEnvFlag(cmd, opts)
+	cmd.Flags().BoolVar(&do.RemoveVolumes, "volumes", false, "also delete named volumes and their data")
 	return cmd
 }
 
