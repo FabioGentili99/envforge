@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schema/envforge.schema.json
 # Phase 0 example: two nodes on the same network, reaching each other by name.
 #
 #   envforge up     -f examples/hello-dns/envforge.yaml

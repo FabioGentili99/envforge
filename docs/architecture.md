@@ -117,7 +117,7 @@ Primary goal: **learning**. Clear, understandable internals matter more than cov
 ## 5. Environment spec (YAML)
 
 The default file name is `envforge.yaml`, the same convention as `docker-compose.yaml`.
-A complete example lives in [`examples/etl-pipeline/envforge.yaml`](../examples/etl-pipeline/envforge.yaml).
+Runnable examples live in [`examples/`](../examples/README.md). The target spec showing planned features (multi-host, alerts, generated images) is [`docs/vision/etl-pipeline.yaml`](vision/etl-pipeline.yaml). The editor schema is [`schema/envforge.schema.json`](../schema/envforge.schema.json).
 
 There are three ways to define a node:
 

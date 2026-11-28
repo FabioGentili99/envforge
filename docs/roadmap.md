@@ -19,7 +19,7 @@
 - [x] `${VAR}` interpolation from `.env` ([ADR-0022](adr/0022-variable-interpolation.md)), named volumes + bind mounts, `down --volumes` ([ADR-0023](adr/0023-volume-lifecycle.md))
 - [x] Catalog format + postgres, kafka, redis, nginx; `catalog list|show`; user templates in `~/.envforge/catalog` ([ADR-0024](adr/0024-catalog-template-format.md))
 - [x] Build nodes from public git repos or local folders, `envforge build` ([ADR-0025](adr/0025-builds-via-docker-buildx.md))
-- [ ] JSON Schema for editors
+- [x] JSON Schema for editors, `envforge schema`, drift tests ([ADR-0026](adr/0026-hand-written-json-schema.md))
 - [ ] SQLite state + `doctor`
 
 ## Ideas (unscheduled)
@@ -27,6 +27,7 @@
 - Load generator integration (k6)
 - Traffic matrix view between nodes
 - Test scenarios as code: `up` → run test → collect report → `down`
+- `envforge init` to scaffold an `envforge.yaml`; submit the schema to SchemaStore after publishing
 - VM provider (for different kernels)
 
 ## Open questions

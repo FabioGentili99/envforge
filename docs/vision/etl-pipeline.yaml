@@ -1,5 +1,6 @@
+# TARGET SPEC (vision), not runnable yet: shows where envforge is heading.
+# Uses planned fields (hosts, network, alerts, image as an object) from docs/architecture.md and docs/roadmap.md.
 # Near-real-time ETL pipeline: two data sources -> Kafka -> stream processor -> Postgres.
-# Draft spec format (see docs/architecture.md section 5).
 apiVersion: envforge/v1
 name: etl-lab
 

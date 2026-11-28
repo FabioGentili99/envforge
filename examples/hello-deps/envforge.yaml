@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schema/envforge.schema.json
 # Dependencies, health checks, variables and volumes.
 #
 # - "app" waits until "db" is healthy (nodes are declared in the "wrong" order on purpose).

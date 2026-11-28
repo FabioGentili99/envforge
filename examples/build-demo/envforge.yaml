@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schema/envforge.schema.json
 # Building nodes from your own code.
 #
 # - api:     built from the local folder ./api (handy while developing)

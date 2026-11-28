@@ -20,6 +20,7 @@ It is built for **learning and experimenting**: data pipelines, microservices, w
 - **Multi-host**: local machine + Raspberry Pis, nodes reach each other by name across hosts
 - **Observability out of the box**: Prometheus, Grafana, Loki, Alertmanager, with history kept after teardown
 - **Chaos testing**: latency, packet loss, partitions, kill/pause nodes
+- **Editor support**: JSON Schema for autocompletion and validation in VS Code (`envforge schema`)
 - **Snapshots and blueprints**, CLI + local Web UI
 
 ## Example
@@ -49,7 +50,7 @@ envforge chaos latency kafka 200ms --duration 2m
 envforge down
 ```
 
-Full example: [`examples/etl-pipeline`](examples/etl-pipeline/envforge.yaml).
+Runnable examples: [`examples/`](examples/README.md). Where it is heading: [`docs/vision/etl-pipeline.yaml`](docs/vision/etl-pipeline.yaml).
 
 ## Try it
 

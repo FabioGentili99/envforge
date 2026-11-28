@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schema/envforge.schema.json
 # A tour of the built-in catalog: kafka, postgres, redis and nginx, plus a
 # producer and a consumer exchanging messages through Kafka.
 # Browse the services with `envforge catalog list` and `envforge catalog show <name>`.

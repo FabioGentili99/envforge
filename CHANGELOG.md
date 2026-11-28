@@ -37,3 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Builds and pulls run in parallel before any resource is created; a failed build shows the tail of its output.
 - `envforge build [node...]` streams the full build output; `plan` lists pulls and builds.
 - `examples/build-demo`.
+- JSON Schema for `envforge.yaml` (`schema/envforge.schema.json`) with descriptions, examples and
+  cross-field rules; `envforge schema` prints it; examples carry a `yaml-language-server` modeline (ADR-0026).
+- Tests keep the schema in sync with the Go spec types and validate every example against it.
+
+### Changed
+- The aspirational ETL spec moved from `examples/etl-pipeline` to `docs/vision/etl-pipeline.yaml`;
+  `examples/` now contains only runnable specs.
