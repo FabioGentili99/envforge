@@ -1,0 +1,186 @@
+# Architecture
+
+> Status: **Draft**. Design decisions are recorded as ADRs in [`docs/adr/`](adr/README.md).
+> This document describes *what* envforge is and *how* it fits together. The ADRs explain *why*.
+
+## 1. Vision
+
+envforge is a tool for a single user that builds **reproducible, multi-node test environments for distributed systems**
+on a local machine plus a few Raspberry Pi devices on the home LAN.
+
+The user describes an environment (nodes, resources, software, networking) in a YAML file and envforge:
+
+1. builds the images for each node (from git repos or a catalog of ready-made services),
+2. creates the nodes as containers across the available hosts,
+3. connects them so every node reaches every other by name (one network per host, port-routed between hosts),
+4. starts them in dependency order and waits until they are healthy,
+5. monitors them (metrics, logs, alerts) and keeps the history after teardown,
+6. lets the user inject failures (latency, packet loss, partitions, crashes) to test resilience.
+
+Primary goal: **learning**. Clear, understandable internals matter more than covering every edge case.
+
+### Target scenarios
+
+| Scenario | Example topology |
+|---|---|
+| Data engineering | 2 data sources → Kafka → stream processor → Postgres/ClickHouse |
+| Microservices | API gateway → 3 to 5 services → DB + cache + message queue |
+| Web apps | reverse proxy → app replicas → DB, plus a load generator |
+
+## 2. Requirements
+
+### 2.1 Functional
+
+| ID | Requirement |
+|---|---|
+| F1 | User chooses the number of nodes and each node's config (CPU, memory, base OS, packages, software) |
+| F2 | Nodes are **containers**. A full VM per node is not required |
+| F3 | Nodes run on the **local host** and on **local Raspberry Pi devices** |
+| F4 | Environments are defined in **declarative YAML** (source of truth) and used through a **CLI and a Web UI** |
+| F5 | No live changes: an environment is created and destroyed as a whole (`up` / `down`) |
+| F6 | **Snapshots** (save/restore an environment) and **blueprints** (reusable templates) |
+| F7 | Node software mainly comes from **public git repos** and a **catalog of ready-made services** |
+| F8 | Code is delivered **built as images** |
+| F9 | Start ordering with **dependencies and health checks** |
+| F10 | **Uniform DNS names** on every host: flat network within a host, port-routed across hosts ([ADR-0009](adr/0009-cross-host-networking.md)) |
+| F11 | **Port exposure** to the host / LAN |
+| F12 | Monitoring: node metrics (uptime, CPU, RAM, disk, net I/O) and **service-level metrics** |
+| F13 | **Centralized logs** |
+| F14 | **Alerts**, and **historical data** kept after an environment is destroyed |
+| F15 | **Failure injection**: kill/pause nodes, latency, packet loss, network partitions |
+
+### 2.2 Non-functional
+
+| ID | Requirement |
+|---|---|
+| N1 | Single user, no authentication |
+| N2 | **Not** built on Kubernetes |
+| N3 | Reuse existing tools for observability |
+| N4 | Runs on Windows 11 Home with **Docker Desktop** (WSL2) and on **Raspberry Pi 3B** (64-bit Raspberry Pi OS) |
+| N5 | Budget: local host 12 cores / 16 GB RAM / 500 GB disk. Each Pi 3B: 4 cores / **1 GB RAM**. The monitoring stack must stay small (target ≤ 1.5 GB RAM on the host, ≤ 150 MB per Pi) |
+| N6 | Every resource envforge creates is traceable (labels), so state can always be rebuilt and cleaned up |
+| N7 | Distributed as a **single binary** (catalog, blueprints, platform configs embedded) |
+| N8 | Public open-source project: conventional layout, MIT license, CI, documented decisions |
+
+## 3. System overview
+
+```
+ ┌──────────────────────────── Control machine (Windows host) ────────────────────────────┐
+ │                                                                                         │
+ │ envforge.yaml ─► envforge CLI ◄──► Web UI (embedded, localhost)                         │
+ │                    │                                                                    │
+ │        ┌───────────┴─────────────────────────────────────────────┐                      │
+ │        │                      Core engine                        │                      │
+ │        │  Spec loader → Validator → Planner → Executor           │                      │
+ │        │  State store (SQLite)       Catalog / Blueprints        │                      │
+ │        └───┬──────────────┬──────────────┬───────────────┬───────┘                      │
+ │            ▼              ▼              ▼               ▼                              │
+ │      Image builder   Host manager   Network manager   Chaos engine                      │
+ │      (buildx, multi- (Docker API    (network, DNS,    (netem / iptables                 │
+ │       arch, git)      per host)      ports)            sidecars, kill/pause)            │
+ │            │              │                                                             │
+ │            ▼              │        ┌─────────── Platform stack (long-lived) ──────────┐ │
+ │      Local registry ◄─────┼────────┤ Prometheus · Alertmanager · Loki · Grafana       │ │
+ │                           │        └──────────────────────────▲───────────────────────┘ │
+ └───────────────────────────┼───────────────────────────────────┼─────────────────────────┘
+                             │ Docker API (local socket / SSH)   │ metrics + logs
+          ┌──────────────────┼───────────────────┬───────────────┴───────────┐
+          ▼                  ▼                   ▼                           │
+   ┌─────────────┐    ┌─────────────┐     ┌─────────────┐                    │
+   │ Host: local │    │ Host: pi-1  │     │ Host: pi-2  │   each host runs:  │
+   │  node A     │    │  node C     │     │  node E     │   cAdvisor,        │
+   │  node B     │    │  (light)    │     │  (light)    │   node_exporter,   │
+   │  agents ────┼────┼─ agents ────┼─────┼─ agents ────┼── Grafana Alloy ───┘
+   └─────────────┘    └─────────────┘     └─────────────┘
+          └────────── per-host bridges, port-routed between hosts (names resolve everywhere)─────────┘
+```
+
+## 4. Components
+
+| Component | Package | Responsibility |
+|---|---|---|
+| **CLI** | `internal/cli` | Commands: `validate`, `plan`, `up`, `down`, `status`, `logs`, `exec`, `chaos`, `snapshot`, `blueprint`, `host`, `platform`, `ui`, `doctor`, `version` |
+| **Web UI** | `internal/ui` | Served by `envforge ui` on localhost. Topology graph, node status, YAML editor (form + raw), Grafana links. Reads and writes YAML and never holds extra state |
+| **Spec** | `internal/spec` | YAML model, `${VAR}` interpolation from `.env`, JSON Schema validation, semantic checks (references, cycles, port clashes, per-host resource budget) |
+| **Planner** | `internal/planner` | Turns a spec into an ordered action plan (build → network → volumes → nodes in topological order → monitoring registration). `envforge plan` prints it |
+| **Executor** | `internal/executor` | Runs the plan: parallel where possible, sequential along dependencies, waits for health checks, rolls back on failure |
+| **State** | `internal/state` | SQLite at `~/.envforge/state.db`. Docker labels are the ground truth, so state can always be rebuilt from them |
+| **Host manager** | `internal/host` | Registry of hosts. One Docker client per host (local socket or `ssh://`). Host bootstrap (monitoring agents) |
+| **Image builder** | `internal/build` | Clones git repos, builds with `docker buildx` for the target architectures, pushes to the local registry |
+| **Catalog** | `internal/catalog` + `catalog/` | Loads and renders service templates (defaults, health checks, exporters, dashboards) |
+| **Network manager** | `internal/network` | Shared network, DNS names, published ports |
+| **Chaos engine** | `internal/chaos` | Fault injection through sidecar containers |
+| **Monitor** | `internal/monitor` | Writes Prometheus `file_sd` targets and receives Alertmanager webhooks |
+| **Platform stack** | `platform/` | Configs for Prometheus, Alertmanager, Loki, Grafana and the registry |
+
+## 5. Environment spec (YAML)
+
+The default file name is `envforge.yaml`, the same convention as `docker-compose.yaml`.
+A complete example lives in [`examples/etl-pipeline/envforge.yaml`](../examples/etl-pipeline/envforge.yaml).
+
+There are three ways to define a node:
+
+| Key | Meaning |
+|---|---|
+| `build:` | Public git repo + Dockerfile, built as an image |
+| `service:` | Template from the [catalog](../catalog/README.md) (e.g. `kafka`, `postgres`) |
+| `image:` | Either an image reference (`nginx:1.27`) or `{ base, packages, runtimes }`, from which envforge generates a Dockerfile |
+
+Placement uses `host:` (default `local`). Resource limits use `resources: { cpus, memory }`.
+
+Every Docker resource gets these labels:
+`envforge.managed=true`, `envforge.env=<name>`, `envforge.node=<name>`, `envforge.host=<host>`.
+
+## 6. `envforge up` flow
+
+1. **Load & validate** the spec (schema, references, cycles, ports, per-host CPU/RAM budget, image architecture vs host).
+2. **Plan**: refuse if the environment already exists (environments are immutable).
+3. **Build**: clone repos and build images in parallel for the architectures of the target hosts; push to the local registry.
+4. **Network**: create the shared network and volumes.
+5. **Start nodes** in topological order of `depends_on`; wait for each node's health check before starting its dependents.
+6. **Register monitoring**: write `file_sd` targets and attach the catalog exporters.
+7. **Report**: node table, endpoints/ports, Grafana dashboard link.
+
+On failure the executor tears down everything it created. `--keep-on-failure` keeps it for debugging.
+
+## 7. Observability
+
+| Concern | Tool |
+|---|---|
+| Container metrics (CPU, RAM, net I/O, disk I/O, uptime) | cAdvisor (one per host) |
+| Host metrics (incl. Pi temperature / throttling) | node_exporter (one per host) |
+| Service metrics | Exporters declared by catalog templates |
+| Metrics storage + alert rules | Prometheus (`file_sd`, 15-day retention) |
+| Logs | Grafana Alloy (per host) → Loki |
+| Alerts | Prometheus rules → Alertmanager → webhook into envforge (CLI/UI) |
+| Dashboards | Grafana, auto-provisioned |
+
+The platform stack runs on the local host, **independently of environments** (`envforge platform up`).
+Every metric and log line carries an `env` label, so history survives `envforge down`.
+
+## 8. Failure injection
+
+| Command | Mechanism |
+|---|---|
+| `chaos kill / pause / restart <node>` | Docker API |
+| `chaos latency <node> 200ms --jitter 50ms` | `tc netem` in a sidecar sharing the node's network namespace |
+| `chaos loss <node> 10%` | `tc netem loss` (sidecar) |
+| `chaos partition <a,b> <c,d>` | `iptables` DROP rules (sidecar) |
+| `chaos stress <node> --cpu 2` | stress sidecar |
+| `chaos heal [<node>]` | removes every active fault |
+
+Every action is time-bounded (`--duration`) and recorded as a Grafana annotation.
+
+## 9. Snapshots & blueprints
+
+- **Blueprint**: a parameterized `envforge.yaml` in [`blueprints/`](../blueprints/README.md), e.g. `envforge blueprint new etl-pipeline --param sources=2`.
+- **Snapshot**: `docker commit` of each node + tar archive of each named volume + a copy of the spec, under `~/.envforge/snapshots/<env>/<id>`. These are crash-consistent only (no in-memory state).
+
+## 10. Hardware notes
+
+| Host | Specs | Suitable for |
+|---|---|---|
+| local (Windows 11, Docker Desktop) | 12 cores, 16 GB | Kafka, Spark/Flink, databases, platform stack. Everything heavy |
+| pi-1, pi-2 (Raspberry Pi 3B, 64-bit OS) | 4× Cortex-A53, 1 GB, 100 Mbit Ethernet | Light nodes: data generators, small Go/Python services, Redis, Nginx. **Not** Kafka, JVM services or Postgres under load |
+
+The validator enforces a per-host memory budget. On a Pi 3B about **700 MB** is left for nodes after the OS and agents.

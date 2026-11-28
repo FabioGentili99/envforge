@@ -1,0 +1,63 @@
+# envforge
+
+> Forge multi-node test environments for distributed systems, on your laptop and your Raspberry Pis.
+
+[![CI](https://github.com/FabioGentili99/envforge/actions/workflows/ci.yml/badge.svg)](https://github.com/FabioGentili99/envforge/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+> **Status: early development.** The design is documented, and the implementation is starting. See the [roadmap](docs/roadmap.md).
+
+envforge turns a single YAML file into a running distributed system: N containerized nodes with their own
+resources, software and code, on a shared network with DNS, plus metrics, centralized logs, alerts and failure injection.
+It is built for **learning and experimenting**: data pipelines, microservices, web apps.
+
+## Features (planned)
+
+- **Declarative environments**: one `envforge.yaml` describes nodes, resources, software and networking
+- **Code from git, built as images**: multi-arch builds for amd64 and arm64 (Raspberry Pi)
+- **Service catalog**: Kafka, Postgres, Redis, Nginx, ... with health checks and dashboards included
+- **Dependency-aware startup**: `depends_on` + health checks
+- **Multi-host**: local machine + Raspberry Pis on the same flat network
+- **Observability out of the box**: Prometheus, Grafana, Loki, Alertmanager, with history kept after teardown
+- **Chaos testing**: latency, packet loss, partitions, kill/pause nodes
+- **Snapshots and blueprints**, CLI + local Web UI
+
+## Example
+
+```yaml
+apiVersion: envforge/v1
+name: etl-lab
+nodes:
+  - name: source-orders
+    build: { git: https://github.com/<user>/order-generator }
+    depends_on: [kafka]
+  - name: kafka
+    service: kafka
+    resources: { cpus: 2, memory: 2Gi }
+  - name: processor
+    build: { git: https://github.com/<user>/stream-processor }
+    depends_on: [kafka, warehouse]
+  - name: warehouse
+    service: postgres
+    ports: ["5432:5432"]
+```
+
+```sh
+envforge up        # build, create, start in order, register monitoring
+envforge status    # nodes, health, endpoints
+envforge chaos latency kafka 200ms --duration 2m
+envforge down
+```
+
+Full example: [`examples/etl-pipeline`](examples/etl-pipeline/envforge.yaml).
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Architecture Decision Records](docs/adr/README.md)
+- [Roadmap](docs/roadmap.md)
+- [Contributing](CONTRIBUTING.md)
+
+## License
+
+[MIT](LICENSE)

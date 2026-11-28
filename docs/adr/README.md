@@ -1,0 +1,25 @@
+# Architecture Decision Records
+
+Every significant design decision is recorded here. To add one, copy [`0000-template.md`](0000-template.md) to the next number.
+ADRs are never deleted. Superseded ones are marked as such.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](0002-containers-as-nodes.md) | Nodes are Docker containers | Accepted |
+| [0003](0003-no-kubernetes.md) | Do not build on Kubernetes | Accepted |
+| [0004](0004-go-as-implementation-language.md) | Go as the implementation language | Accepted |
+| [0005](0005-yaml-as-source-of-truth.md) | YAML spec as source of truth, CLI + Web UI on top | Accepted |
+| [0006](0006-immutable-environments.md) | Immutable environments | Accepted |
+| [0007](0007-multi-arch-images-and-local-registry.md) | Multi-arch images and a local registry | Accepted |
+| [0008](0008-docker-over-ssh-for-remote-hosts.md) | Remote hosts via the Docker API over SSH | Accepted |
+| [0009](0009-cross-host-networking.md) | Cross-host networking | Accepted (port-routed) |
+| [0010](0010-observability-stack.md) | Observability stack | Accepted |
+| [0011](0011-long-lived-platform-stack.md) | Long-lived platform stack | Accepted |
+| [0012](0012-chaos-via-sidecar-containers.md) | Failure injection through sidecars | Accepted |
+| [0013](0013-state-in-sqlite-with-labels-as-truth.md) | SQLite state, labels as ground truth | Accepted |
+| [0014](0014-one-node-one-container.md) | One node = one container | Accepted |
+| [0015](0015-multi-host-designed-in-implemented-later.md) | Multi-host designed in, implemented later | Accepted |
+| [0016](0016-raspberry-pi-3b-constraints.md) | Raspberry Pi 3B constraints | Accepted |
+| [0017](0017-project-name-license-and-layout.md) | Name, license and repository layout | Accepted |
+| [0018](0018-embed-assets-in-single-binary.md) | Embed assets in a single binary | Accepted |

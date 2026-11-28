@@ -1,0 +1,64 @@
+# Near-real-time ETL pipeline: two data sources -> Kafka -> stream processor -> Postgres.
+# Draft spec format (see docs/architecture.md section 5).
+apiVersion: envforge/v1
+name: etl-lab
+
+hosts:
+  - name: local
+  - name: pi-1                       # Raspberry Pi 3B, light nodes only (ADR-0016)
+    ssh: pi@192.168.1.50
+
+network:
+  name: etl-net
+  subnet: 10.42.0.0/24
+
+nodes:
+  - name: source-orders
+    host: local
+    build:
+      git: https://github.com/<user>/order-generator
+      ref: main
+    resources: { cpus: 0.5, memory: 256Mi }
+    env:
+      KAFKA_BOOTSTRAP: kafka:9092
+    depends_on: [kafka]
+
+  - name: source-sensors
+    host: pi-1
+    build:
+      git: https://github.com/<user>/sensor-sim
+    resources: { cpus: 1, memory: 128Mi }
+    env:
+      KAFKA_BOOTSTRAP: kafka:9092
+    depends_on: [kafka]
+
+  - name: kafka
+    service: kafka
+    version: "3.8"
+    resources: { cpus: 2, memory: 2Gi }
+    ports: ["9092:9092"]
+
+  - name: processor
+    build:
+      git: https://github.com/<user>/stream-processor
+    resources: { cpus: 2, memory: 1Gi }
+    depends_on: [kafka, warehouse]
+
+  - name: warehouse
+    service: postgres
+    version: "17"
+    params:
+      database: analytics
+      password: "${PG_PASSWORD}"      # read from .env
+    volumes: ["warehouse-data:/var/lib/postgresql/data"]
+    ports: ["5432:5432"]
+
+  - name: toolbox
+    image:
+      base: ubuntu:24.04
+      packages: [curl, kcat, postgresql-client]
+
+alerts:
+  - name: node-down
+    rule: up == 0
+    for: 30s
