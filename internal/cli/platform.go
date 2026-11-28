@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 
 	"github.com/FabioGentili99/envforge/internal/executor"
 	"github.com/FabioGentili99/envforge/internal/host"
+	"github.com/FabioGentili99/envforge/internal/monitor"
 	"github.com/FabioGentili99/envforge/internal/platform"
 )
 
@@ -39,15 +41,27 @@ func newPlatformUpCmd() *cobra.Command {
 				return err
 			}
 			err = runUp(cmd, s, platform.SpecPath(dir), upOptions{timeout: timeout})
-			if errors.Is(err, executor.ErrAlreadyExists) {
-				cmd.Println("The platform is already running.")
-				printPlatformURLs(cmd)
-				return nil
-			}
-			if err != nil {
+			running := errors.Is(err, executor.ErrAlreadyExists)
+			if err != nil && !running {
 				return err
 			}
-			cmd.Printf("\nThe platform is up (config in %s).\n", dir)
+			// A new scraper starts with no environment networks: attach to all of them.
+			// Running it again when the platform is already up repairs missing attachments.
+			_ = withDocker(cmd.Context(), func(d host.Docker) error {
+				envs, err := monitor.AttachAll(cmd.Context(), d)
+				if err != nil {
+					cmd.PrintErrf("warning: service metrics: %v\n", err)
+				}
+				if len(envs) > 0 {
+					cmd.Printf("✓ scraping service metrics of: %s\n", strings.Join(envs, ", "))
+				}
+				return nil
+			})
+			if running {
+				cmd.Println("The platform is already running.")
+			} else {
+				cmd.Printf("\nThe platform is up (config in %s).\n", dir)
+			}
 			printPlatformURLs(cmd)
 			return nil
 		},
@@ -104,6 +118,17 @@ func newPlatformStatusCmd() *cobra.Command {
 func printPlatformURLs(cmd *cobra.Command) {
 	cmd.Printf("  Grafana:    %s  (dashboards in the envforge folder)\n", platform.GrafanaURL)
 	cmd.Printf("  Prometheus: %s\n", platform.PrometheusURL)
+}
+
+// attachScraper lets the platform scrape the environment's metrics endpoints.
+// Without the platform it does nothing; failures only warn (the environment works).
+func attachScraper(cmd *cobra.Command, env string) {
+	_ = withDocker(cmd.Context(), func(d host.Docker) error {
+		if _, err := monitor.Attach(cmd.Context(), d, env); err != nil {
+			cmd.PrintErrf("warning: service metrics of %s won't be collected: %v\n", env, err)
+		}
+		return nil
+	})
 }
 
 // platformRunning reports whether the platform's Grafana is running, so

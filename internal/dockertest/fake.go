@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"slices"
@@ -32,6 +33,7 @@ type Fake struct {
 	Volumes    map[string]map[string]string             // name -> labels
 	Images     []image.Summary                          // listed by ImageList
 	Created    map[string]client.ContainerCreateOptions // by container name
+	Attached   map[string][]string                      // network ID -> containers added with NetworkConnect
 	Events     []string                                 // "start:<name>", "ready:<name>"
 
 	// Behaviour knobs, keyed by container name.
@@ -49,6 +51,7 @@ func New() *Fake {
 	return &Fake{
 		Volumes:   map[string]map[string]string{},
 		Created:   map[string]client.ContainerCreateOptions{},
+		Attached:  map[string][]string{},
 		FailStart: map[string]bool{},
 		ExitCode:  map[string]int{},
 		Health:    map[string][]container.HealthStatus{},
@@ -112,11 +115,43 @@ func (f *Fake) NetworkList(_ context.Context, o client.NetworkListOptions) (clie
 	return client.NetworkListResult{Items: out}, nil
 }
 
+// NetworkRemove fails while extra containers are attached, like Docker does.
 func (f *Fake) NetworkRemove(_ context.Context, id string, _ client.NetworkRemoveOptions) (client.NetworkRemoveResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if len(f.Attached[id]) > 0 {
+		return client.NetworkRemoveResult{}, fmt.Errorf("error while removing network: network %s has active endpoints %v", id, f.Attached[id])
+	}
 	f.Networks = slices.DeleteFunc(f.Networks, func(n dnetwork.Summary) bool { return n.ID == id })
 	return client.NetworkRemoveResult{}, nil
+}
+
+// NetworkInspect reports the containers attached with NetworkConnect (keyed by name).
+func (f *Fake) NetworkInspect(_ context.Context, id string, _ client.NetworkInspectOptions) (client.NetworkInspectResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	res := client.NetworkInspectResult{}
+	res.Network.ID = id
+	res.Network.Containers = map[string]dnetwork.EndpointResource{}
+	for _, c := range f.Attached[id] {
+		res.Network.Containers[c] = dnetwork.EndpointResource{Name: c}
+	}
+	return res, nil
+}
+
+func (f *Fake) NetworkConnect(_ context.Context, id string, o client.NetworkConnectOptions) (client.NetworkConnectResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Attached[id] = append(f.Attached[id], o.Container)
+	f.Events = append(f.Events, "connect:"+o.Container+":"+id)
+	return client.NetworkConnectResult{}, nil
+}
+
+func (f *Fake) NetworkDisconnect(_ context.Context, id string, o client.NetworkDisconnectOptions) (client.NetworkDisconnectResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Attached[id] = slices.DeleteFunc(f.Attached[id], func(c string) bool { return c == o.Container })
+	return client.NetworkDisconnectResult{}, nil
 }
 
 func (f *Fake) VolumeCreate(_ context.Context, o client.VolumeCreateOptions) (client.VolumeCreateResult, error) {

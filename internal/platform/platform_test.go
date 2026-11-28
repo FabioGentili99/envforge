@@ -13,14 +13,11 @@ import (
 func TestInstallWritesFilesAndPrunesStaleOnes(t *testing.T) {
 	dir := t.TempDir()
 	stale := filepath.Join(dir, "grafana", "dashboards", "removed-in-this-version.json")
-	target := filepath.Join(dir, filepath.FromSlash(TargetsDir), "etl.json")
-	for _, p := range []string{stale, target} {
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte("{}"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.MkdirAll(filepath.Dir(stale), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stale, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
 	}
 
 	if err := Install(dir); err != nil {
@@ -33,9 +30,6 @@ func TestInstallWritesFilesAndPrunesStaleOnes(t *testing.T) {
 	}
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
 		t.Error("stale file from an older version was not removed")
-	}
-	if _, err := os.Stat(target); err != nil {
-		t.Error("runtime targets must survive a reinstall")
 	}
 	// Installing twice is fine (every `platform up` does it).
 	if err := Install(dir); err != nil {

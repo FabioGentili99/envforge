@@ -130,6 +130,7 @@ func TestSchemaMatchesGoTypes(t *testing.T) {
 		"resources":   {reflect.TypeFor[spec.Resources](), doc.Defs["resources"].Properties},
 		"healthcheck": {reflect.TypeFor[spec.Healthcheck](), doc.Defs["healthcheck"].Properties},
 		"build":       {reflect.TypeFor[spec.Build](), doc.Defs["build"].Properties},
+		"metrics":     {reflect.TypeFor[spec.Metrics](), doc.Defs["metrics"].Properties},
 	}
 	for name, p := range pairs {
 		var goFields, schemaFields []string

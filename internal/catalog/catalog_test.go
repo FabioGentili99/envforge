@@ -101,8 +101,65 @@ func TestExpandVolumeNamesArePerNode(t *testing.T) {
 	if err := builtin(t).Expand(s); err != nil {
 		t.Fatal(err)
 	}
-	if s.Nodes[0].Volumes[0] == s.Nodes[1].Volumes[0] {
-		t.Errorf("two postgres nodes share a volume: %v", s.Nodes[0].Volumes)
+	primary, replica := nodeByName(t, s, "primary"), nodeByName(t, s, "replica")
+	if primary.Volumes[0] == replica.Volumes[0] {
+		t.Errorf("two postgres nodes share a volume: %v", primary.Volumes)
+	}
+}
+
+func nodeByName(t *testing.T, s *spec.Spec, name string) spec.Node {
+	t.Helper()
+	for _, n := range s.Nodes {
+		if n.Name == name {
+			return n
+		}
+	}
+	t.Fatalf("no node %s", name)
+	return spec.Node{}
+}
+
+func TestExpandAddsExporterNode(t *testing.T) {
+	s := &spec.Spec{APIVersion: spec.APIVersion, Name: "t", Nodes: []spec.Node{
+		{Name: "db", Service: "postgres", Params: map[string]string{"database": "analytics", "user": "etl"}},
+		{Name: "app", Image: "app:1", DependsOn: []string{"db"}},
+	}}
+	if err := builtin(t).Expand(s); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, n := range s.Nodes {
+		names = append(names, n.Name)
+	}
+	if !slices.Equal(names, []string{"db", "db-exporter", "app"}) {
+		t.Fatalf("nodes = %v, want the exporter right after its service", names)
+	}
+	exp := nodeByName(t, s, "db-exporter")
+	if !slices.Equal(exp.DependsOn, []string{"db"}) || exp.Metrics == nil || exp.Metrics.Port != 9187 {
+		t.Errorf("exporter = %+v", exp)
+	}
+	if got := exp.Env["DATA_SOURCE_URI"]; got != "db:5432/analytics?sslmode=disable" || exp.Env["DATA_SOURCE_USER"] != "etl" {
+		t.Errorf("exporter variables not expanded: %v", exp.Env)
+	}
+	if err := s.Validate(); err != nil {
+		t.Errorf("expanded spec invalid: %v", err)
+	}
+}
+
+func TestExporterCanBeDisabled(t *testing.T) {
+	for value, want := range map[string]int{"false": 1, "true": 2} {
+		s := &spec.Spec{APIVersion: spec.APIVersion, Name: "t", Nodes: []spec.Node{
+			{Name: "cache", Service: "redis", Params: map[string]string{"exporter": value}},
+		}}
+		if err := builtin(t).Expand(s); err != nil {
+			t.Fatal(err)
+		}
+		if len(s.Nodes) != want {
+			t.Errorf("exporter=%s: %d nodes, want %d", value, len(s.Nodes), want)
+		}
+	}
+	s := &spec.Spec{Name: "t", Nodes: []spec.Node{{Name: "c", Service: "redis", Params: map[string]string{"exporter": "no"}}}}
+	if err := builtin(t).Expand(s); err == nil || !strings.Contains(err.Error(), `must be "true" or "false"`) {
+		t.Errorf("err = %v", err)
 	}
 }
 

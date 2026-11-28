@@ -33,7 +33,12 @@ const (
 const (
 	Grafana    = "grafana"
 	Prometheus = "prometheus"
+	Alloy      = "alloy"
 )
+
+// ScraperContainer is the container that scrapes service metrics and is
+// attached to every environment network (ADR-0031).
+const ScraperContainer = Name + "-" + Alloy
 
 // Dir returns the folder holding the platform's copied spec and config files.
 func Dir() (string, error) {
@@ -47,13 +52,9 @@ func Dir() (string, error) {
 // SpecPath returns the path of the copied platform spec.
 func SpecPath(dir string) string { return filepath.Join(dir, spec.DefaultFile) }
 
-// TargetsDir is where `envforge up` writes Prometheus file_sd targets,
-// relative to the platform folder. Install never touches it.
-const TargetsDir = "prometheus/targets"
-
 // Install copies the embedded platform files to dir, overwriting earlier
 // copies and deleting files a previous envforge version installed but this one
-// no longer has. Files that envforge generates at runtime (TargetsDir) are kept.
+// no longer has. The folder holds no runtime state: it is safe to delete.
 func Install(dir string) error {
 	root, err := fs.Sub(envforge.Platform, "platform")
 	if err != nil {
@@ -93,9 +94,6 @@ func prune(root fs.FS, dir string) error {
 		}
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if rel == TargetsDir {
-				return fs.SkipDir
-			}
 			return nil
 		}
 		if _, err := fs.Stat(root, rel); errors.Is(err, fs.ErrNotExist) {

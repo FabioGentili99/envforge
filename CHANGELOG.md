@@ -65,6 +65,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When a node exits or turns unhealthy during `up`, the error shows its last log lines (the rollback
   removes the container).
 - Containers carry an `envforge.depends-on` label.
+- Service metrics (ADR-0031): `metrics: {port, path}` on a node declares a Prometheus endpoint; the platform's
+  Alloy discovers it through `envforge.metrics.*` container labels, scrapes it every 10s and remote-writes
+  to Prometheus with `env`/`node` labels. `up` and `platform up` attach Alloy to environment networks.
+- Catalog templates can declare an `exporter:`, added as node `<node>-exporter` (skip with
+  `params: {exporter: "false"}`). Built in: postgres_exporter, kafka-exporter (consumer lag), redis_exporter.
+- `examples/etl-pipeline`: the sources and the processor expose Prometheus metrics (events produced and
+  processed, upserts, flush duration, end-to-end latency).
+- Dashboard: "Scrape targets" table (up, scrape time, series per node).
+- `plan` shows each node's metrics endpoint.
 
 ### Changed
 - `envforge down` stops nodes gracefully (SIGTERM, then SIGKILL after the stop timeout) in reverse
@@ -72,6 +81,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The rollback of a failed `up` still kills immediately.
 - The `examples/etl-pipeline` processor uses a 10s Kafka session timeout.
 - The environment name `platform` is reserved.
+- `down` disconnects foreign containers (the platform's Alloy) from the environment network before removing it.
 - On Windows, bind sources starting with `/` (paths in the Docker Desktop VM, e.g. `/var/run/docker.sock`)
   are no longer checked for existence on the local machine.
 - `examples/build-demo` publishes the app built from GitHub on port 3001; 3000 is Grafana.

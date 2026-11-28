@@ -73,6 +73,10 @@ func nodeLabels(env string, n spec.Node) map[string]string {
 	if len(n.DependsOn) > 0 {
 		l[labels.DependsOn] = strings.Join(n.DependsOn, ",")
 	}
+	if m := n.Metrics; m != nil {
+		l[labels.MetricsPort] = strconv.Itoa(m.Port)
+		l[labels.MetricsPath] = m.PathOrDefault()
+	}
 	return l
 }
 

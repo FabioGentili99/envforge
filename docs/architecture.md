@@ -113,7 +113,7 @@ Primary goal: **learning**. Clear, understandable internals matter more than cov
 | **Network manager** | `internal/network` | Shared network, DNS names, published ports |
 | **Chaos engine** | `internal/chaos` | Fault injection through sidecar containers |
 | **Labels** | `internal/labels` | The `envforge.*` labels put on every Docker resource, and the matching filters |
-| **Monitor** | `internal/monitor` | Client side of the platform: reads log history from Loki (`envforge logs` for removed environments). Later: Prometheus `file_sd` targets, alerts |
+| **Monitor** | `internal/monitor` | Client side of the platform: reads log history from Loki (`envforge logs` for removed environments). Attaches the platform's Alloy to environment networks so service metrics are scraped ([ADR-0031](adr/0031-service-metrics.md)). Later: alerts |
 | **Platform** | `internal/platform` + `platform/` | The monitoring stack as an embedded envforge spec, copied to `~/.envforge/platform` and run by the executor ([ADR-0028](adr/0028-platform-as-an-environment.md)). Includes Loki + Alloy for logs ([ADR-0029](adr/0029-centralized-logs.md)); Alertmanager comes later in Phase 2, the registry in Phase 4 |
 
 ## 5. Environment spec (YAML)
@@ -146,7 +146,7 @@ Every Docker resource gets these labels:
 3. **Build**: clone repos and build images in parallel for the architectures of the target hosts; push to the local registry.
 4. **Network**: create the shared network and volumes.
 5. **Start nodes** in topological order of `dependsOn`; wait for each node's health check before starting its dependents.
-6. **Register monitoring**: write `file_sd` targets and attach the catalog exporters.
+6. **Register monitoring**: connect the platform's Alloy to the environment network; nodes with `metrics:` (and catalog exporters, added at expansion) are discovered through their labels ([ADR-0031](adr/0031-service-metrics.md)).
 7. **Report**: node table, endpoints/ports, Grafana dashboard link.
 
 On failure the executor puts the failing node's last log lines into the error, then tears down everything it created. `--keep-on-failure` keeps it for debugging. `down` stops nodes gracefully in reverse dependency order, read from the `envforge.depends-on` labels ([ADR-0030](adr/0030-graceful-ordered-shutdown.md)).

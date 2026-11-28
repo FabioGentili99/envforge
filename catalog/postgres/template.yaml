@@ -30,3 +30,13 @@ node:
     cmd: pg_isready -U ${user} -d ${database} -h localhost
     interval: 1s
   resources: { cpus: 1, memory: 512Mi }
+# Prometheus exporter, added as node "<node>-exporter" (disable with params: {exporter: "false"}).
+# Metrics: pg_up, connections, transactions, rows read/written, database size, locks.
+exporter:
+  image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+  env:
+    DATA_SOURCE_URI: ${node}:5432/${database}?sslmode=disable
+    DATA_SOURCE_USER: ${user}
+    DATA_SOURCE_PASS: ${password}
+  metrics: { port: 9187 }
+  resources: { cpus: 0.1, memory: 64Mi }

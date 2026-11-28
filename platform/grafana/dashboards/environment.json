@@ -1064,7 +1064,7 @@
     {
       "id": 21,
       "type": "row",
-      "title": "Logs",
+      "title": "Service metrics",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -1076,6 +1076,162 @@
     },
     {
       "id": 22,
+      "type": "table",
+      "title": "Scrape targets",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 46,
+        "w": 24,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "up{job=\"services\", env=\"$env\", node=~\"$node\"}",
+          "legendFormat": "up",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "scrape_duration_seconds{job=\"services\", env=\"$env\", node=~\"$node\"}",
+          "legendFormat": "duration",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "scrape_samples_scraped{job=\"services\", env=\"$env\", node=~\"$node\"}",
+          "legendFormat": "samples",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Up"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "down",
+                        "color": "red"
+                      },
+                      "1": {
+                        "text": "up",
+                        "color": "green"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Scrape time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "node"
+          }
+        ]
+      },
+      "description": "Nodes with a metrics: endpoint (your own /metrics and catalog exporters), scraped every 10s by the platform's Alloy. Query their series in Explore, e.g. {env=\"$env\", job=\"services\"}.",
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "node": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            },
+            "renameByName": {
+              "Value #A": "Up",
+              "Value #B": "Scrape time",
+              "Value #C": "Series"
+            }
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "node",
+                "Up",
+                "Scrape time",
+                "Series"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "type": "row",
+      "title": "Logs",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 24,
       "type": "timeseries",
       "title": "Log lines",
       "datasource": {
@@ -1084,7 +1240,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 46,
+        "y": 53,
         "w": 12,
         "h": 7
       },
@@ -1121,7 +1277,7 @@
       "description": "Log lines per node, from Loki. A sudden burst often marks a problem."
     },
     {
-      "id": 23,
+      "id": 25,
       "type": "timeseries",
       "title": "Error lines",
       "datasource": {
@@ -1130,7 +1286,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 46,
+        "y": 53,
         "w": 12,
         "h": 7
       },
@@ -1167,7 +1323,7 @@
       "description": "Lines Loki classified as error, fatal or critical (detected from the log format and keywords)."
     },
     {
-      "id": 24,
+      "id": 26,
       "type": "logs",
       "title": "Logs",
       "datasource": {
@@ -1176,7 +1332,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 53,
+        "y": 60,
         "w": 24,
         "h": 14
       },

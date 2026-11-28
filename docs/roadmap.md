@@ -28,7 +28,7 @@
 - [x] `platform up/down/status`: the platform as an embedded envforge spec; cAdvisor, node_exporter, Prometheus, Grafana; `env`/`node` labels from container labels; environment overview dashboard; `up` prints the dashboard link ([ADR-0028](adr/0028-platform-as-an-environment.md))
 - [x] Centralized logs: Loki + Alloy, `env`/`node` labels, logs row on the dashboard, `envforge logs` reads removed environments from Loki ([ADR-0029](adr/0029-centralized-logs.md))
 - [x] Found through the logs: graceful `down` in reverse dependency order, failing node's last log lines in `up` errors ([ADR-0030](adr/0030-graceful-ordered-shutdown.md))
-- [ ] Service metrics: `envforge up` registers file_sd targets and connects Prometheus to the environment network; catalog exporters (postgres, kafka, redis, nginx); application `/metrics`
+- [x] Service metrics: `metrics:` on nodes, discovered through labels and scraped by Alloy (remote write); `up`/`platform up` attach Alloy to environment networks; catalog exporters for postgres, kafka (consumer lag), redis; ETL example exposes its own metrics ([ADR-0031](adr/0031-service-metrics.md)). nginx exporter deferred (needs stub_status config)
 - [ ] Alerts: Alertmanager, default rules (node down, restarts, memory near limit, throttling), `envforge alerts`; decide OQ1
 - [ ] Dashboards for catalog services and the ETL example (consumer lag, freshness)
 

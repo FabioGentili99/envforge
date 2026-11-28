@@ -7,11 +7,18 @@ import signal
 import time
 
 from confluent_kafka import Producer
+from prometheus_client import Counter, start_http_server
 
 BOOTSTRAP = os.environ.get("KAFKA_BOOTSTRAP", "localhost:9092")
 TOPIC = os.environ.get("TOPIC", "sensors")
 RATE = float(os.environ.get("RATE", "10"))  # readings per second, all sensors together
 SENSORS = int(os.environ.get("SENSORS", "8"))
+
+METRICS_PORT = int(os.environ.get("METRICS_PORT", "8000"))
+
+# Served on :METRICS_PORT/metrics and scraped by the envforge platform.
+PRODUCED = Counter("etl_events_produced_total", "Events acknowledged by Kafka", ["topic"])
+FAILED = Counter("etl_delivery_failures_total", "Events Kafka did not acknowledge", ["topic"])
 
 running = True
 
@@ -23,8 +30,10 @@ def stop(*_):
 
 def delivered(err, msg):
     if err is not None:
+        FAILED.labels(msg.topic()).inc()
         print(f"delivery failed: {err}", flush=True)
         return
+    PRODUCED.labels(msg.topic()).inc()
     if not os.path.exists("/tmp/healthy"):
         open("/tmp/healthy", "w").close()
         print(f"first reading delivered to {msg.topic()}[{msg.partition()}]", flush=True)
@@ -46,6 +55,7 @@ def reading(sensor, base, now):
 def main():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
+    start_http_server(METRICS_PORT)
     producer = Producer({"bootstrap.servers": BOOTSTRAP, "linger.ms": 50})
     sensors = {f"sensor-{n:02d}": random.uniform(18, 26) for n in range(1, SENSORS + 1)}
     print(f"{SENSORS} sensors producing to {TOPIC} at {RATE}/s via {BOOTSTRAP}", flush=True)

@@ -37,7 +37,5 @@ scrape_configs:
       - targets: [alloy:12345]
         labels: { service: alloy }
 
-  # Service metrics of environments, registered by `envforge up` (one file per environment).
-  - job_name: services
-    file_sd_configs:
-      - files: [/etc/prometheus/targets/*.json]
+  # Service metrics of environments (exporters, application /metrics) are scraped by Alloy,
+  # which can join the environment networks, and pushed here with remote write (ADR-0031).

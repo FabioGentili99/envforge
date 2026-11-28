@@ -42,6 +42,19 @@ dashboard: CPU, memory and network per node. Things to look for:
   approach 100% (an OOM kill restarts nothing: the node just exits, and `envforge list` says degraded).
 - **Network**: the processor receives what the sources send, and sends far less to the warehouse.
   That's the aggregation at work.
+- **Scrape targets**: the sources and the processor serve their own `/metrics` (`metrics:` in the
+  spec), and the catalog added `kafka-exporter` and `warehouse-exporter`.
+
+Query them in Grafana's Explore (sign in as admin/admin) or at http://localhost:9090:
+
+| PromQL | What it shows |
+|---|---|
+| `sum by (node) (rate(etl_events_produced_total{env="etl"}[1m]))` | events per second each source gets acknowledged |
+| `sum by (topic) (rate(etl_events_processed_total{env="etl"}[1m]))` | events per second the processor stores |
+| `sum by (topic) (kafka_consumergroup_lag{env="etl", consumergroup="processor"})` | events waiting in Kafka (stop the processor and watch it grow) |
+| `etl_event_latency_seconds{env="etl"}` | age of the newest event when its batch was stored |
+| `histogram_quantile(0.95, sum by (le) (rate(etl_flush_duration_seconds_bucket{env="etl"}[1m])))` | p95 of a database transaction plus offset commit |
+| `pg_stat_database_tup_inserted{env="etl", datname="analytics"}` | rows Postgres inserted |
 
 ## Look at the data
 

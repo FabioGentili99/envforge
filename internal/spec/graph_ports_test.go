@@ -134,3 +134,26 @@ nodes:
 		t.Errorf("error = %v, want missing cmd", err)
 	}
 }
+
+func TestMetrics(t *testing.T) {
+	s, err := Parse([]byte("apiVersion: envforge/v1\nname: x\nnodes: [{name: a, image: i, metrics: {port: 8000}}]"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := s.Nodes[0].Metrics; m.Port != 8000 || m.PathOrDefault() != "/metrics" {
+		t.Errorf("metrics = %+v", m)
+	}
+	if c := s.Nodes[0].Clone(); c.Metrics == s.Nodes[0].Metrics {
+		t.Error("Clone must copy metrics, not share the pointer")
+	}
+	for spec, want := range map[string]string{
+		"{port: 0}":                   "metrics.port must be between 1 and 65535",
+		"{port: 70000}":               "metrics.port must be between 1 and 65535",
+		"{port: 9100, path: metrics}": `metrics.path "metrics" must start with /`,
+	} {
+		_, err := Parse([]byte("apiVersion: envforge/v1\nname: x\nnodes: [{name: a, image: i, metrics: " + spec + "}]"))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("metrics %s: error = %v, want %q", spec, err, want)
+		}
+	}
+}

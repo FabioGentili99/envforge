@@ -118,6 +118,7 @@ func newUpCmd(opts *options) *cobra.Command {
 			cmd.Printf("\nEnvironment %q is up. Next:\n", s.Name)
 			cmd.Printf("  envforge status -f %s\n", opts.file)
 			cmd.Printf("  envforge logs -f %s --follow\n", opts.file)
+			attachScraper(cmd, s.Name)
 			if platformRunning(cmd) {
 				cmd.Printf("  metrics:  %s\n", platform.DashboardURL(s.Name))
 			}

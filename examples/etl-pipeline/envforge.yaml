@@ -9,6 +9,8 @@
 # - The processor consumes both topics, aggregates per time window, writes to Postgres
 #   and commits Kafka offsets only after the rows are stored (at-least-once).
 # - Every node has a health check, so `up` returns only when data is actually flowing.
+# - With `envforge platform up`, the sources' and processor's /metrics, and the Kafka and
+#   Postgres exporters added by the catalog, are scraped automatically.
 #
 #   envforge plan  -f examples/etl-pipeline/envforge.yaml
 #   envforge up    -f examples/etl-pipeline/envforge.yaml
@@ -31,6 +33,7 @@ nodes:
       RATE: ${ORDERS_RATE:-5}             # events per second
     healthcheck:
       cmd: test -f /tmp/healthy           # written after the first event Kafka acknowledges
+    metrics: { port: 8000 }               # Prometheus endpoint (prometheus_client)
     resources: { cpus: 0.25, memory: 128Mi }
 
   - name: source-sensors
@@ -44,6 +47,7 @@ nodes:
       SENSORS: "8"
     healthcheck:
       cmd: test -f /tmp/healthy
+    metrics: { port: 8000 }               # Prometheus endpoint (prometheus_client)
     resources: { cpus: 0.25, memory: 128Mi }
 
   - name: kafka
@@ -65,6 +69,7 @@ nodes:
       PGDATABASE: analytics
     healthcheck:
       cmd: test -f /tmp/healthy           # written once connected to both Kafka and Postgres
+    metrics: { port: 8000 }               # Prometheus endpoint (prometheus_client)
     resources: { cpus: 0.5, memory: 192Mi }
 
   - name: warehouse

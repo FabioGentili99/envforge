@@ -28,10 +28,17 @@ type Template struct {
 	// Node is the fragment merged under the user's node. Its strings may use
 	// ${version}, ${node} and ${<param>}.
 	Node spec.Node `yaml:"node"`
+	// Exporter, if set, is a Prometheus exporter added next to the service as
+	// node "<node>-exporter" (ADR-0031). It uses the same variables as Node,
+	// must declare metrics, and is skipped with params: {exporter: "false"}.
+	Exporter *spec.Node `yaml:"exporter"`
 
 	// Source is where the template was loaded from ("built-in" or a path).
 	Source string `yaml:"-"`
 }
+
+// ExporterParam is added to every template with an exporter.
+const ExporterParam = "exporter"
 
 // Param is a template parameter.
 type Param struct {
@@ -121,6 +128,21 @@ func parseTemplate(fsys fs.FS, file string) (*Template, error) {
 	}
 	if _, err := spec.ParseMemory(t.MinMemory); err != nil {
 		return nil, fmt.Errorf("minMemory: %w", err)
+	}
+	if e := t.Exporter; e != nil {
+		switch {
+		case e.Image == "" || e.Metrics == nil:
+			return nil, errors.New("exporter needs an image and metrics")
+		case e.Service != "" || e.Name != "" || len(e.DependsOn) > 0 || len(e.Ports) > 0 || len(e.Volumes) > 0:
+			return nil, errors.New("exporter must not set name, service, dependsOn, ports or volumes")
+		}
+		if _, ok := t.Params[ExporterParam]; ok {
+			return nil, fmt.Errorf("param %q is reserved for templates with an exporter", ExporterParam)
+		}
+		if t.Params == nil {
+			t.Params = map[string]Param{}
+		}
+		t.Params[ExporterParam] = Param{Default: "true", Description: `Add a Prometheus exporter as node "<node>-exporter"; "false" skips it.`}
 	}
 	return &t, nil
 }

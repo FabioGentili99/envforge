@@ -63,6 +63,28 @@ type Node struct {
 	// Healthcheck defines when the node counts as ready. Without it, a node is
 	// ready as soon as it is running (or healthy, if its image has a HEALTHCHECK).
 	Healthcheck *Healthcheck `yaml:"healthcheck,omitempty"`
+	// Metrics declares a Prometheus endpoint served by the node. With the
+	// platform running, it is scraped automatically (ADR-0031).
+	Metrics *Metrics `yaml:"metrics,omitempty"`
+}
+
+// Metrics is a Prometheus endpoint inside a node.
+type Metrics struct {
+	// Port is the container port serving the metrics.
+	Port int `yaml:"port,omitempty"`
+	// Path is the HTTP path (default /metrics).
+	Path string `yaml:"path,omitempty"`
+}
+
+// DefaultMetricsPath is the conventional Prometheus endpoint.
+const DefaultMetricsPath = "/metrics"
+
+// PathOrDefault returns the metrics path, defaulting to /metrics.
+func (m Metrics) PathOrDefault() string {
+	if m.Path == "" {
+		return DefaultMetricsPath
+	}
+	return m.Path
 }
 
 // Clone returns a deep copy of the node, so templates can be reused safely.
@@ -77,6 +99,10 @@ func (n Node) Clone() Node {
 	if n.Healthcheck != nil {
 		h := *n.Healthcheck
 		c.Healthcheck = &h
+	}
+	if n.Metrics != nil {
+		m := *n.Metrics
+		c.Metrics = &m
 	}
 	if n.Build != nil {
 		b := *n.Build

@@ -68,6 +68,7 @@ func (s *Spec) Validate() error {
 		v.ports(where, n, hostPorts)
 		v.volumes(where, n, s.Dir)
 		v.healthcheck(where, n.Healthcheck)
+		v.metrics(where, n.Metrics)
 	}
 
 	// Cycles can only be detected reliably once every reference is known to be valid.
@@ -171,6 +172,18 @@ func (v *validator) healthcheck(where string, h *Healthcheck) {
 	}
 	if h.Interval < 0 || h.Timeout < 0 || h.StartPeriod < 0 || h.Retries < 0 {
 		v.add("%s: healthcheck: durations and retries must not be negative", where)
+	}
+}
+
+func (v *validator) metrics(where string, m *Metrics) {
+	if m == nil {
+		return
+	}
+	if m.Port < 1 || m.Port > 65535 {
+		v.add("%s: metrics.port must be between 1 and 65535, got %d", where, m.Port)
+	}
+	if m.Path != "" && !strings.HasPrefix(m.Path, "/") {
+		v.add("%s: metrics.path %q must start with /", where, m.Path)
 	}
 }
 

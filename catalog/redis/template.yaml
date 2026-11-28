@@ -17,3 +17,11 @@ node:
     cmd: redis-cli ping | grep -q PONG
     interval: 1s
   resources: { cpus: 0.5, memory: 256Mi }
+# Prometheus exporter, added as node "<node>-exporter" (disable with params: {exporter: "false"}).
+# Metrics: memory, keys, evictions, commands per second, hit/miss ratio, clients.
+exporter:
+  image: oliver006/redis_exporter:v1.74.0
+  env:
+    REDIS_ADDR: redis://${node}:6379
+  metrics: { port: 9121 }
+  resources: { cpus: 0.1, memory: 32Mi }

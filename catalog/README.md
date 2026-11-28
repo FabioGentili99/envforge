@@ -13,12 +13,15 @@ nodes:
     ports: ["15432:5432"]               # any normal node field overrides the template
 ```
 
-| Service | Default version | Notes |
-|---|---|---|
-| [kafka](kafka/template.yaml) | 4.1.0 | KRaft single node. Internal `<node>:9092`, host `localhost:29092` |
-| [postgres](postgres/template.yaml) | 17 | Mount `./init` on `/docker-entrypoint-initdb.d` for a schema |
-| [redis](redis/template.yaml) | 7.4 | Append-only persistence, `maxmemory` param |
-| [nginx](nginx/template.yaml) | 1.27 | Bind-mount your config or static site |
+| Service | Default version | Exporter | Notes |
+|---|---|---|---|
+| [kafka](kafka/template.yaml) | 4.1.0 | kafka-exporter (topics, offsets, consumer lag) | KRaft single node. Internal `<node>:9092`, host `localhost:29092` |
+| [postgres](postgres/template.yaml) | 17 | postgres_exporter | Mount `./init` on `/docker-entrypoint-initdb.d` for a schema |
+| [redis](redis/template.yaml) | 7.4 | redis_exporter | Append-only persistence, `maxmemory` param |
+| [nginx](nginx/template.yaml) | 1.27 | - | Bind-mount your config or static site |
+
+A service with an exporter also adds a node `<node>-exporter`, scraped by the platform
+([ADR-0031](../docs/adr/0031-service-metrics.md)). Skip it with `params: {exporter: "false"}`.
 
 Run `envforge catalog list` and `envforge catalog show <service>` for parameters, docs and the exact node a service expands to.
 
@@ -46,9 +49,16 @@ node:                        # a regular spec node fragment
   healthcheck:
     cmd: redis-cli ping | grep -q PONG
   resources: { cpus: 0.5, memory: 256Mi }
+exporter:                    # optional: a Prometheus exporter, added as node "<node>-exporter"
+  image: oliver006/redis_exporter:v1.74.0
+  env:
+    REDIS_ADDR: redis://${node}:6379
+  metrics: { port: 9121 }    # required for an exporter
+  resources: { cpus: 0.1, memory: 32Mi }
 ```
 
-Variables available in `node`: `${version}`, `${node}` and every `${<param>}`.
+Variables available in `node` and `exporter`: `${version}`, `${node}` and every `${<param>}`.
+A template with an exporter automatically gets the `exporter` param (`"true"` by default).
 
 ## Rules for contributions
 

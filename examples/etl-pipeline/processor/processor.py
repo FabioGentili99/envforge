@@ -15,12 +15,24 @@ from datetime import datetime, timezone
 import psycopg
 from confluent_kafka import Consumer, KafkaError, KafkaException
 from confluent_kafka.admin import AdminClient, NewTopic
+from prometheus_client import Counter, Gauge, Histogram, start_http_server
 
 BOOTSTRAP = os.environ.get("KAFKA_BOOTSTRAP", "localhost:9092")
 TOPICS = os.environ.get("TOPICS", "orders,sensors").split(",")
 WINDOW = int(os.environ.get("WINDOW_SECONDS", "10"))
 FLUSH_EVERY = float(os.environ.get("FLUSH_SECONDS", "2"))
 PARTITIONS = int(os.environ.get("PARTITIONS", "3"))
+METRICS_PORT = int(os.environ.get("METRICS_PORT", "8000"))
+
+# Prometheus metrics, served on :METRICS_PORT/metrics and scraped by the envforge platform.
+EVENTS = Counter("etl_events_processed_total", "Events aggregated and stored", ["topic"])
+SKIPPED = Counter("etl_events_skipped_total", "Events that could not be parsed", ["topic"])
+UPSERTS = Counter("etl_rows_upserted_total", "Aggregate rows upserted into Postgres", ["table"])
+FLUSH = Histogram("etl_flush_duration_seconds", "Database transaction plus offset commit",
+                  buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5))
+LAST_FLUSH = Gauge("etl_last_flush_timestamp_seconds", "Unix time of the last successful flush")
+LATENCY = Gauge("etl_event_latency_seconds",
+                "Age of the newest event at its flush: end-to-end delay from source to warehouse", ["topic"])
 
 running = True
 
@@ -70,6 +82,8 @@ class Batch:
         self.sensors = {}  # (window, sensor) -> [readings, sum, min, max]
         self.events = 0
         self.skipped = 0
+        self.per_topic = defaultdict(int)  # topic -> events
+        self.newest = {}  # topic -> newest event timestamp
 
     def add(self, topic, raw):
         try:
@@ -94,8 +108,11 @@ class Batch:
             else:
                 raise ValueError(f"unexpected topic {topic}")
             self.events += 1
+            self.per_topic[topic] += 1
+            self.newest[topic] = max(self.newest.get(topic, 0), float(e["ts"]))
         except (ValueError, KeyError, TypeError) as err:
             self.skipped += 1
+            SKIPPED.labels(topic).inc()
             log(f"skipping bad event on {topic}: {err}")
 
 
@@ -122,6 +139,7 @@ ON CONFLICT (window_start, sensor_id) DO UPDATE SET
 
 
 def flush(db, consumer, batch):
+    started = time.monotonic()
     with db.transaction():
         with db.cursor() as cur:
             if batch.orders:
@@ -131,11 +149,21 @@ def flush(db, consumer, batch):
     # Only now that the rows are stored, tell Kafka the events are done.
     consumer.commit(asynchronous=False)
 
+    FLUSH.observe(time.monotonic() - started)
+    LAST_FLUSH.set_to_current_time()
+    UPSERTS.labels("order_stats").inc(len(batch.orders))
+    UPSERTS.labels("sensor_stats").inc(len(batch.sensors))
+    now = time.time()
+    for topic, n in batch.per_topic.items():
+        EVENTS.labels(topic).inc(n)
+        LATENCY.labels(topic).set(now - batch.newest[topic])
+
 
 def main():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
 
+    start_http_server(METRICS_PORT)
     retry("kafka", ensure_topics)
     db = retry("postgres", lambda: psycopg.connect(autocommit=True))
     consumer = Consumer({

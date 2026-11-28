@@ -91,6 +91,9 @@ func (p *Plan) describe(name string) string {
 	if len(n.Ports) > 0 {
 		parts = append(parts, "ports "+strings.Join(n.Ports, ", "))
 	}
+	if m := n.Metrics; m != nil {
+		parts = append(parts, fmt.Sprintf("metrics :%d%s", m.Port, m.PathOrDefault()))
+	}
 	if len(parts) == 0 {
 		return ""
 	}

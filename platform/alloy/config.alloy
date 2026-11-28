@@ -53,3 +53,53 @@ loki.write "platform" {
     url = "http://loki:3100/loki/api/v1/push"
   }
 }
+
+// ---- Service metrics (ADR-0031) ----
+// Nodes with `metrics:` in their spec carry envforge.metrics.port/path labels.
+// envforge connects this container to each environment's network, so it can
+// reach them by IP. Samples are pushed to Prometheus with remote write.
+discovery.relabel "metrics" {
+  targets = discovery.docker.envforge.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_metrics_port"]
+    regex         = ".+"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_network_ip", "__meta_docker_container_label_envforge_metrics_port"]
+    separator     = ":"
+    target_label  = "__address__"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_metrics_path"]
+    target_label  = "__metrics_path__"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_env"]
+    target_label  = "env"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_node"]
+    target_label  = "node"
+  }
+  // A stable instance name instead of an IP that changes with every `up`.
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_env", "__meta_docker_container_label_envforge_node"]
+    separator     = "/"
+    target_label  = "instance"
+  }
+}
+
+prometheus.scrape "services" {
+  targets         = discovery.relabel.metrics.output
+  job_name        = "services"
+  scrape_interval = "10s"
+  forward_to      = [prometheus.remote_write.platform.receiver]
+}
+
+prometheus.remote_write "platform" {
+  endpoint {
+    url = "http://prometheus:9090/api/v1/write"
+  }
+}

@@ -15,43 +15,65 @@ import (
 // since templates contribute health checks and volumes.
 func (c *Catalog) Expand(s *spec.Spec) error {
 	var errs []error
-	for i := range s.Nodes {
-		n := &s.Nodes[i]
+	out := make([]spec.Node, 0, len(s.Nodes))
+	for _, n := range s.Nodes {
 		if n.Service == "" {
+			out = append(out, n)
 			continue
 		}
-		expanded, err := c.expandNode(*n)
+		expanded, err := c.expandNode(n)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("node %s: %w", n.Name, err))
+			out = append(out, n)
 			continue
 		}
-		*n = expanded
+		out = append(out, expanded...)
 	}
+	s.Nodes = out
 	return errors.Join(errs...)
 }
 
-func (c *Catalog) expandNode(user spec.Node) (spec.Node, error) {
+// expandNode returns the expanded node, followed by its exporter node if the
+// template has one and the user didn't disable it.
+func (c *Catalog) expandNode(user spec.Node) ([]spec.Node, error) {
 	t, err := c.Get(user.Service)
 	if err != nil {
-		return user, err
+		return nil, err
 	}
 	vars, err := t.variables(user)
 	if err != nil {
-		return user, err
+		return nil, err
 	}
+	lookup := func(name string) (string, bool) { v, ok := vars[name]; return v, ok }
 
 	base := t.Node.Clone()
-	lookup := func(name string) (string, bool) { v, ok := vars[name]; return v, ok }
 	if err := spec.InterpolateValue(&base, "template "+t.Name, lookup); err != nil {
-		return user, err
+		return nil, err
 	}
-
 	out := merge(base, user)
 	out.Origin = t.Name + " " + vars["version"]
 	if err := t.checkMemory(out); err != nil {
-		return user, err
+		return nil, err
 	}
-	return out, nil
+	nodes := []spec.Node{out}
+
+	if t.Exporter != nil {
+		switch vars[ExporterParam] {
+		case "true":
+			exp := t.Exporter.Clone()
+			if err := spec.InterpolateValue(&exp, "template "+t.Name+" exporter", lookup); err != nil {
+				return nil, err
+			}
+			exp.Name = user.Name + "-exporter"
+			exp.DependsOn = []string{user.Name}
+			exp.Origin = t.Name + " exporter"
+			nodes = append(nodes, exp)
+		case "false":
+		default:
+			return nil, fmt.Errorf("param %s must be \"true\" or \"false\", got %q", ExporterParam, vars[ExporterParam])
+		}
+	}
+	return nodes, nil
 }
 
 // variables returns the values available to the template: version, node and params.
