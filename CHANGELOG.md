@@ -48,6 +48,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `envforge doctor [--fix [--volumes] [--images]]`: checks Docker and buildx, detects untracked,
   leftover, degraded and stale environments, orphan networks, kept volumes and built images.
 - `internal/dockertest`: shared in-memory Docker fake for unit tests.
+- `examples/etl-pipeline`: runnable near-real-time ETL (Python order and sensor sources → Kafka →
+  windowed aggregation → Postgres), built from local folders, with lag and delivery experiments.
+- Every example is validated (including catalog expansion and local paths) by the CLI tests.
 
 ### Changed
 - The aspirational ETL spec moved from `examples/etl-pipeline` to `docs/vision/etl-pipeline.yaml`;

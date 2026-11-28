@@ -42,6 +42,22 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// Every example must pass full validation: catalog expansion, local paths, variables.
+func TestExamplesValidate(t *testing.T) {
+	specs, err := filepath.Glob(filepath.Join("..", "..", "examples", "*", "envforge.yaml"))
+	if err != nil || len(specs) == 0 {
+		t.Fatalf("no examples found: %v", err)
+	}
+	for _, spec := range specs {
+		t.Run(filepath.Base(filepath.Dir(spec)), func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			if code := Run([]string{"validate", "-f", spec}, &stdout, &stderr); code != 0 {
+				t.Errorf("validate failed (exit %d):\n%s%s", code, stdout.String(), stderr.String())
+			}
+		})
+	}
+}
+
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {

@@ -1,0 +1,78 @@
+# yaml-language-server: $schema=../../schema/envforge.schema.json
+# A near-real-time ETL pipeline, built from local folders:
+#
+#   source-orders  ─┐                    ┌─> warehouse (Postgres)
+#                   ├─> kafka ─> processor
+#   source-sensors ─┘                    (10-second windows, upserted)
+#
+# - The sources are small Python producers that emit JSON events (rate set by ${ORDERS_RATE} / ${SENSORS_RATE}).
+# - The processor consumes both topics, aggregates per time window, writes to Postgres
+#   and commits Kafka offsets only after the rows are stored (at-least-once).
+# - Every node has a health check, so `up` returns only when data is actually flowing.
+#
+#   envforge plan  -f examples/etl-pipeline/envforge.yaml
+#   envforge up    -f examples/etl-pipeline/envforge.yaml
+#   envforge logs  -f examples/etl-pipeline/envforge.yaml processor --follow
+#   envforge exec  -f examples/etl-pipeline/envforge.yaml warehouse psql -U etl -d analytics
+#   envforge down  -f examples/etl-pipeline/envforge.yaml [--volumes]
+#
+# See README.md in this folder for queries and experiments (stop the processor, watch it catch up).
+apiVersion: envforge/v1
+name: etl
+
+nodes:
+  - name: source-orders
+    build:
+      path: ./sources/orders
+    dependsOn: [kafka]
+    env:
+      KAFKA_BOOTSTRAP: kafka:9092
+      TOPIC: orders
+      RATE: ${ORDERS_RATE:-5}             # events per second
+    healthcheck:
+      cmd: test -f /tmp/healthy           # written after the first event Kafka acknowledges
+    resources: { cpus: 0.25, memory: 128Mi }
+
+  - name: source-sensors
+    build:
+      path: ./sources/sensors
+    dependsOn: [kafka]
+    env:
+      KAFKA_BOOTSTRAP: kafka:9092
+      TOPIC: sensors
+      RATE: ${SENSORS_RATE:-10}
+      SENSORS: "8"
+    healthcheck:
+      cmd: test -f /tmp/healthy
+    resources: { cpus: 0.25, memory: 128Mi }
+
+  - name: kafka
+    service: kafka
+    params: { partitions: "3" }
+    ports: ["29092"]                      # from your machine: localhost:29092
+
+  - name: processor
+    build:
+      path: ./processor
+    dependsOn: [kafka, warehouse]
+    env:
+      KAFKA_BOOTSTRAP: kafka:9092
+      TOPICS: orders,sensors
+      WINDOW_SECONDS: "10"
+      PGHOST: warehouse
+      PGUSER: etl
+      PGPASSWORD: ${PG_PASSWORD:-etl}
+      PGDATABASE: analytics
+    healthcheck:
+      cmd: test -f /tmp/healthy           # written once connected to both Kafka and Postgres
+    resources: { cpus: 0.5, memory: 192Mi }
+
+  - name: warehouse
+    service: postgres
+    params:
+      user: etl
+      password: ${PG_PASSWORD:-etl}
+      database: analytics
+    ports: ["15432:5432"]                 # from your machine: localhost:15432
+    volumes:
+      - ./init:/docker-entrypoint-initdb.d:ro

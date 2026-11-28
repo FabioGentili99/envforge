@@ -21,6 +21,7 @@
 - [x] Build nodes from public git repos or local folders, `envforge build` ([ADR-0025](adr/0025-builds-via-docker-buildx.md))
 - [x] JSON Schema for editors, `envforge schema`, drift tests ([ADR-0026](adr/0026-hand-written-json-schema.md))
 - [x] SQLite state, `list`, `history`, `doctor [--fix]` ([ADR-0027](adr/0027-state-history-and-doctor.md))
+- [x] Runnable ETL scenario: [examples/etl-pipeline](../examples/etl-pipeline/README.md)
 
 ## Ideas (unscheduled)
 

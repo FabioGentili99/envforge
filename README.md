@@ -27,30 +27,32 @@ It is built for **learning and experimenting**: data pipelines, microservices, w
 
 ```yaml
 apiVersion: envforge/v1
-name: etl-lab
+name: etl
 nodes:
   - name: source-orders
-    build: { git: https://github.com/<user>/order-generator }
+    build: { path: ./sources/orders }     # or { git: https://github.com/... }
     dependsOn: [kafka]
+    healthcheck: { cmd: test -f /tmp/healthy }
   - name: kafka
-    service: kafka
-    resources: { cpus: 2, memory: 2Gi }
+    service: kafka                        # from the built-in catalog
+    ports: ["29092"]
   - name: processor
-    build: { git: https://github.com/<user>/stream-processor }
-    dependsOn: [kafka, warehouse]
+    build: { path: ./processor }
+    dependsOn: [kafka, warehouse]         # starts once both are healthy
   - name: warehouse
     service: postgres
-    ports: ["5432:5432"]
+    params: { user: etl, password: "${PG_PASSWORD:-etl}", database: analytics }
+    volumes: ["./init:/docker-entrypoint-initdb.d:ro"]
 ```
 
 ```sh
-envforge up        # build, create, start in order, register monitoring
+envforge up        # build, create, start in dependency order
 envforge status    # nodes, health, endpoints
-envforge chaos latency kafka 200ms --duration 2m
+envforge chaos latency kafka 200ms --duration 2m   # planned (Phase 3)
 envforge down
 ```
 
-Runnable examples: [`examples/`](examples/README.md). Where it is heading: [`docs/vision/etl-pipeline.yaml`](docs/vision/etl-pipeline.yaml).
+This is a trimmed version of the runnable [ETL example](examples/etl-pipeline/README.md); all examples are in [`examples/`](examples/README.md). Where it is heading: [`docs/vision/etl-pipeline.yaml`](docs/vision/etl-pipeline.yaml).
 
 ## Try it
 
