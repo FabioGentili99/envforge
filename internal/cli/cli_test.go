@@ -14,6 +14,8 @@ func TestRun(t *testing.T) {
 	invalid := filepath.Join(dir, "invalid.yaml")
 	writeFile(t, valid, "apiVersion: envforge/v1\nname: demo\nnodes:\n  - name: a\n    image: alpine:3.20\n")
 	writeFile(t, invalid, "apiVersion: envforge/v1\nname: demo\nnodes: []\n")
+	reserved := filepath.Join(dir, "reserved.yaml")
+	writeFile(t, reserved, "apiVersion: envforge/v1\nname: platform\nnodes:\n  - name: a\n    image: alpine:3.20\n")
 
 	tests := []struct {
 		name     string
@@ -26,6 +28,7 @@ func TestRun(t *testing.T) {
 		{"unknown command", []string{"bogus"}, 1, `unknown command "bogus"`},
 		{"validate ok", []string{"validate", "-f", valid}, 0, `environment "demo", 1 nodes`},
 		{"validate error", []string{"validate", "-f", invalid}, 1, "at least one node"},
+		{"reserved name", []string{"validate", "-f", reserved}, 1, "reserved for `envforge platform`"},
 		{"validate missing file", []string{"validate", "-f", filepath.Join(dir, "nope.yaml")}, 1, "nope.yaml"},
 	}
 	for _, tt := range tests {

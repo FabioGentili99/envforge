@@ -114,7 +114,7 @@ Primary goal: **learning**. Clear, understandable internals matter more than cov
 | **Chaos engine** | `internal/chaos` | Fault injection through sidecar containers |
 | **Labels** | `internal/labels` | The `envforge.*` labels put on every Docker resource, and the matching filters |
 | **Monitor** | `internal/monitor` | Writes Prometheus `file_sd` targets and receives Alertmanager webhooks |
-| **Platform stack** | `platform/` | Configs for Prometheus, Alertmanager, Loki, Grafana and the registry |
+| **Platform** | `internal/platform` + `platform/` | The monitoring stack as an embedded envforge spec, copied to `~/.envforge/platform` and run by the executor ([ADR-0028](adr/0028-platform-as-an-environment.md)). Phase 2 adds Loki, Alloy, Alertmanager; Phase 4 the registry |
 
 ## 5. Environment spec (YAML)
 
@@ -163,7 +163,7 @@ On failure the executor tears down everything it created. `--keep-on-failure` ke
 | Alerts | Prometheus rules → Alertmanager → webhook into envforge (CLI/UI) |
 | Dashboards | Grafana, auto-provisioned |
 
-The platform stack runs on the local host, **independently of environments** (`envforge platform up`).
+The platform stack runs on the local host, **independently of environments** (`envforge platform up`). It is itself an envforge environment named `platform` ([ADR-0028](adr/0028-platform-as-an-environment.md)). Container metrics need no registration: cAdvisor sees every container and Prometheus turns the `envforge.env` / `envforge.node` container labels into `env` / `node` labels.
 Every metric and log line carries an `env` label, so history survives `envforge down`.
 
 ## 8. Failure injection

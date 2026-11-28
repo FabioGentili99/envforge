@@ -1,0 +1,35 @@
+# Prometheus configuration of the envforge platform (ADR-0028).
+# Every series about an envforge node carries `env` and `node` labels, taken from the
+# container labels envforge.env / envforge.node, so history stays queryable after `down`.
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: [localhost:9090]
+
+  # Container metrics of every container on the host.
+  - job_name: cadvisor
+    static_configs:
+      - targets: [cadvisor:8080]
+        labels: { host: local }
+    metric_relabel_configs:
+      - source_labels: [container_label_envforge_env]
+        target_label: env
+      - source_labels: [container_label_envforge_node]
+        target_label: node
+      - action: labeldrop
+        regex: container_label_.*
+
+  # Host metrics.
+  - job_name: node
+    static_configs:
+      - targets: [node-exporter:9100]
+        labels: { host: local }
+
+  # Service metrics of environments, registered by `envforge up` (one file per environment).
+  - job_name: services
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/*.json]

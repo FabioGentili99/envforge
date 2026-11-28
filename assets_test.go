@@ -57,6 +57,7 @@ func TestExamplesMatchSchema(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no examples found: %v", err)
 	}
+	files = append(files, filepath.Join("platform", "envforge.yaml")) // the platform is a spec too
 	for _, f := range files {
 		t.Run(filepath.Base(filepath.Dir(f)), func(t *testing.T) {
 			data, err := os.ReadFile(f)

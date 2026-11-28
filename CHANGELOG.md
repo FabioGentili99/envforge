@@ -51,7 +51,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `examples/etl-pipeline`: runnable near-real-time ETL (Python order and sensor sources → Kafka →
   windowed aggregation → Postgres), built from local folders, with lag and delivery experiments.
 - Every example is validated (including catalog expansion and local paths) by the CLI tests.
+- Phase 2: `envforge platform up|down|status`: a long-lived monitoring platform (cAdvisor, node_exporter,
+  Prometheus with 15-day retention, Grafana) defined as an embedded envforge spec and run by the
+  executor (ADR-0028). Metrics carry `env` and `node` labels, so history outlives `envforge down`.
+- Grafana "Environment overview" dashboard: nodes, age, CPU, memory, network, CPU throttling, memory
+  against the limit, host CPU/memory/disk, CPU per environment.
+- `envforge up` prints the dashboard link of the environment when the platform is running.
 
 ### Changed
+- The environment name `platform` is reserved.
+- On Windows, bind sources starting with `/` (paths in the Docker Desktop VM, e.g. `/var/run/docker.sock`)
+  are no longer checked for existence on the local machine.
+- `examples/build-demo` publishes the app built from GitHub on port 3001; 3000 is Grafana.
 - The aspirational ETL spec moved from `examples/etl-pipeline` to `docs/vision/etl-pipeline.yaml`;
   `examples/` now contains only runnable specs.

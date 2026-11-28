@@ -23,6 +23,14 @@
 - [x] SQLite state, `list`, `history`, `doctor [--fix]` ([ADR-0027](adr/0027-state-history-and-doctor.md))
 - [x] Runnable ETL scenario: [examples/etl-pipeline](../examples/etl-pipeline/README.md)
 
+### Phase 2 progress
+
+- [x] `platform up/down/status`: the platform as an embedded envforge spec; cAdvisor, node_exporter, Prometheus, Grafana; `env`/`node` labels from container labels; environment overview dashboard; `up` prints the dashboard link ([ADR-0028](adr/0028-platform-as-an-environment.md))
+- [ ] Centralized logs: Loki + Alloy, `env`/`node` labels, logs of removed environments
+- [ ] Service metrics: `envforge up` registers file_sd targets and connects Prometheus to the environment network; catalog exporters (postgres, kafka, redis, nginx); application `/metrics`
+- [ ] Alerts: Alertmanager, default rules (node down, restarts, memory near limit, throttling), `envforge alerts`; decide OQ1
+- [ ] Dashboards for catalog services and the ETL example (consumer lag, freshness)
+
 ## Ideas (unscheduled)
 
 - Load generator integration (k6)

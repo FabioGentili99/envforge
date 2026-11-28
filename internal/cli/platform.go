@@ -1,0 +1,123 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"text/tabwriter"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/FabioGentili99/envforge/internal/executor"
+	"github.com/FabioGentili99/envforge/internal/host"
+	"github.com/FabioGentili99/envforge/internal/platform"
+)
+
+func newPlatformCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "platform",
+		Short: "Manage the monitoring platform shared by all environments",
+		Long: "The platform is a long-lived environment named \"platform\" that monitors every\n" +
+			"environment on this Docker host: cAdvisor and node_exporter collect metrics,\n" +
+			"Prometheus stores them (15 days), Grafana shows them.\n\n" +
+			"Metric history survives `envforge down` and `envforge platform down`;\n" +
+			"`envforge platform down --volumes` deletes it.",
+	}
+	cmd.AddCommand(newPlatformUpCmd(), newPlatformDownCmd(), newPlatformStatusCmd())
+	return cmd
+}
+
+func newPlatformUpCmd() *cobra.Command {
+	var timeout time.Duration
+	cmd := &cobra.Command{
+		Use:   "up",
+		Short: "Start the monitoring platform",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, dir, err := platform.Load()
+			if err != nil {
+				return err
+			}
+			err = runUp(cmd, s, platform.SpecPath(dir), upOptions{timeout: timeout})
+			if errors.Is(err, executor.ErrAlreadyExists) {
+				cmd.Println("The platform is already running.")
+				printPlatformURLs(cmd)
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			cmd.Printf("\nThe platform is up (config in %s).\n", dir)
+			printPlatformURLs(cmd)
+			return nil
+		},
+	}
+	cmd.Flags().DurationVar(&timeout, "timeout", executor.DefaultStartTimeout, "maximum time for all services to become ready")
+	return cmd
+}
+
+func newPlatformDownCmd() *cobra.Command {
+	var do executor.DownOptions
+	cmd := &cobra.Command{
+		Use:   "down",
+		Short: "Stop the monitoring platform (metric history is kept)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runDown(cmd, platform.Name, do)
+		},
+	}
+	cmd.Flags().BoolVar(&do.RemoveVolumes, "volumes", false, "also delete the metric history and Grafana data")
+	return cmd
+}
+
+func newPlatformStatusCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "status",
+		Short: "Show the platform services and their URLs",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return withDocker(cmd.Context(), func(d host.Docker) error {
+				nodes, err := (&executor.Executor{Docker: d}).Status(cmd.Context(), platform.Name)
+				if err != nil {
+					return err
+				}
+				if len(nodes) == 0 {
+					cmd.Println("The platform is not running. Start it with: envforge platform up")
+					return nil
+				}
+				w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 3, ' ', 0)
+				fmt.Fprintln(w, "SERVICE\tSTATE\tHEALTH\tSTATUS\tPORTS")
+				for _, n := range nodes {
+					fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", n.Node, n.State, dash(n.Health), n.Status, dash(n.Ports))
+				}
+				if err := w.Flush(); err != nil {
+					return err
+				}
+				cmd.Println()
+				printPlatformURLs(cmd)
+				return nil
+			})
+		},
+	}
+}
+
+func printPlatformURLs(cmd *cobra.Command) {
+	cmd.Printf("  Grafana:    %s  (dashboards in the envforge folder)\n", platform.GrafanaURL)
+	cmd.Printf("  Prometheus: %s\n", platform.PrometheusURL)
+}
+
+// platformRunning reports whether the platform's Grafana is running, so
+// commands can print dashboard links. Errors count as "not running".
+func platformRunning(cmd *cobra.Command) bool {
+	running := false
+	_ = withDocker(cmd.Context(), func(d host.Docker) error {
+		nodes, err := (&executor.Executor{Docker: d}).Status(cmd.Context(), platform.Name)
+		for _, n := range nodes {
+			if n.Node == platform.Grafana && n.State == "running" {
+				running = true
+			}
+		}
+		return err
+	})
+	return running
+}

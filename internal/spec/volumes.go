@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -103,7 +104,7 @@ func (s *Spec) checkLocalPaths() error {
 			return err // already reported by Validate
 		}
 		for _, m := range mounts {
-			if m.Type != MountBind {
+			if m.Type != MountBind || dockerHostPath(m.Source) {
 				continue
 			}
 			if _, err := os.Stat(m.Source); err != nil {
@@ -115,6 +116,13 @@ func (s *Spec) checkLocalPaths() error {
 		return fmt.Errorf("%s", strings.Join(missing, "\n"))
 	}
 	return nil
+}
+
+// dockerHostPath reports whether a bind source names a path on the Docker host
+// that envforge can't check: on Windows, "/sys" or "/var/run/docker.sock" live
+// inside the Docker Desktop VM, not on the machine running envforge.
+func dockerHostPath(p string) bool {
+	return runtime.GOOS == "windows" && strings.HasPrefix(p, "/")
 }
 
 func cmpOr(s, def string) string {

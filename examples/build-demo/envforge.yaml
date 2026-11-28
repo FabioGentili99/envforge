@@ -9,7 +9,7 @@
 #   envforge build -f examples/build-demo/envforge.yaml api     # full build output
 #   envforge up    -f examples/build-demo/envforge.yaml         # builds, then starts
 #   curl http://localhost:8080/api/                              # via the proxy
-#   open http://localhost:3000                                   # the app built from GitHub
+#   open http://localhost:3001                                   # the app built from GitHub
 #   envforge down  -f examples/build-demo/envforge.yaml
 apiVersion: envforge/v1
 name: builddemo
@@ -34,5 +34,5 @@ nodes:
   - name: welcome
     build:
       git: https://github.com/docker/welcome-to-docker
-    ports: ["3000:3000"]
+    ports: ["3001:3000"]                # 3000 is Grafana (envforge platform)
     resources: { memory: 256Mi }

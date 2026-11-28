@@ -29,6 +29,20 @@ envforge logs -f examples/etl-pipeline/envforge.yaml processor --follow
 healthy after Kafka acknowledged its first event. The processor is healthy once it is connected to
 both Kafka and Postgres.
 
+## Watch it in Grafana
+
+With the platform running (`envforge platform up`), `up` prints the link to the environment's
+dashboard: CPU, memory and network per node. Things to look for:
+
+- **CPU throttled**: Kafka averages about half a core, yet is throttled in a good share of the
+  scheduling periods. The limit is enforced per 100 ms period, and the JVM's many threads burst past
+  the `cpus: 2` quota within a period. Averages hide this; throttling shows it. Lower `resources.cpus`
+  and watch the throttling rise and the `freshness` view fall behind.
+- **Memory used vs limit**: Kafka sits around 40% of its 1 GiB. Set `memory: 512Mi` to see it
+  approach 100% (an OOM kill restarts nothing: the node just exits, and `envforge list` says degraded).
+- **Network**: the processor receives what the sources send, and sends far less to the warehouse.
+  That's the aggregation at work.
+
 ## Look at the data
 
 ```sh

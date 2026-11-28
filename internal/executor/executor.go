@@ -151,7 +151,7 @@ func (e *Executor) Down(ctx context.Context, env string, opts DownOptions) error
 	case opts.RemoveVolumes:
 		errs = append(errs, e.removeVolumes(ctx, vols))
 	case len(vols) > 0:
-		e.logf("  kept %d volume(s) with their data: %v (delete with: envforge down --volumes)\n", len(vols), vols)
+		e.logf("  kept %d volume(s) with their data: %v (add --volumes to delete them)\n", len(vols), vols)
 	}
 	return errors.Join(errs...)
 }

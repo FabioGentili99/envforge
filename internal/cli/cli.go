@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/FabioGentili99/envforge/internal/catalog"
+	"github.com/FabioGentili99/envforge/internal/platform"
 	"github.com/FabioGentili99/envforge/internal/spec"
 	"github.com/FabioGentili99/envforge/internal/version"
 )
@@ -61,6 +62,7 @@ func newRootCmd() *cobra.Command {
 		newListCmd(),
 		newHistoryCmd(),
 		newDoctorCmd(),
+		newPlatformCmd(),
 		newCatalogCmd(),
 		newSchemaCmd(),
 		newVersionCmd(),
@@ -73,6 +75,9 @@ func loadSpec(opts *options) (*spec.Spec, error) {
 	s, err := spec.Load(opts.file)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", opts.file, err)
+	}
+	if s.Name == platform.Name {
+		return nil, fmt.Errorf("%s: the environment name %q is reserved for `envforge platform`", opts.file, platform.Name)
 	}
 	cat, err := catalog.Load(catalog.DefaultUserDir())
 	if err != nil {

@@ -169,6 +169,19 @@ func TestLoadRejectsMissingBindSource(t *testing.T) {
 	}
 }
 
+// On Windows, "/..." sources live in the Docker Desktop VM and can't be checked.
+func TestLoadSkipsDockerHostPathsOnWindows(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "envforge.yaml"), "apiVersion: envforge/v1\nname: x\nnodes: [{name: a, image: i, volumes: [\"/envforge-test-missing:/data:ro\"]}]\n")
+	_, err := Load(filepath.Join(dir, "envforge.yaml"))
+	if runtime.GOOS == "windows" && err != nil {
+		t.Errorf("Windows: /... must not be checked locally, got %v", err)
+	}
+	if runtime.GOOS != "windows" && (err == nil || !strings.Contains(err.Error(), "bind mount source")) {
+		t.Errorf("error = %v, want missing bind source", err)
+	}
+}
+
 func writeTestFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {

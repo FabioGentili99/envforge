@@ -1,0 +1,2 @@
+# Empty on purpose: alerts are evaluated by Prometheus and routed by Alertmanager (ADR-0010).
+apiVersion: 1

@@ -1,0 +1,86 @@
+# yaml-language-server: $schema=../schema/envforge.schema.json
+# The envforge platform: long-lived monitoring shared by all environments (ADR-0011, ADR-0028).
+# It is an envforge environment itself, started with `envforge platform up`.
+#
+# envforge copies this folder to ~/.envforge/platform/ (ENVFORGE_HOME) on every `platform up`,
+# so relative paths below point to the copied config files. Edits there are overwritten.
+#
+# Paths starting with "/" (/sys, /var/run/docker.sock, ...) are paths on the Docker host:
+# on Docker Desktop that is its Linux VM, not your Windows or macOS machine.
+apiVersion: envforge/v1
+name: platform
+
+nodes:
+  # Container metrics (CPU, memory, network, disk I/O, uptime) of every container on the host,
+  # labelled with envforge.env and envforge.node.
+  - name: cadvisor
+    image: ghcr.io/google/cadvisor:v0.53.0
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=10s
+      - --store_container_labels=false
+      - --whitelisted_container_labels=envforge.env,envforge.node
+      - --enable_metrics=cpu,memory,network,diskIO   # diskIO: Linux hosts only, not Docker Desktop
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+    healthcheck:
+      cmd: wget -q -O /dev/null http://localhost:8080/healthz
+    resources: { cpus: 0.5, memory: 256Mi }
+
+  # Host metrics (CPU, memory, load, disk). On Docker Desktop: the Docker VM.
+  - name: node-exporter
+    image: prom/node-exporter:v1.9.1
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/rootfs
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+)($|/)
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    healthcheck:
+      cmd: wget -q -O /dev/null http://localhost:9100/metrics
+    resources: { cpus: 0.25, memory: 64Mi }
+
+  - name: prometheus
+    image: prom/prometheus:v3.5.0
+    dependsOn: [cadvisor, node-exporter]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=2GB
+      - --web.enable-lifecycle             # POST /-/reload re-reads the config
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus      # metric history, kept by `platform down`
+    healthcheck:
+      cmd: wget -q -O /dev/null http://localhost:9090/-/ready
+    resources: { cpus: 1, memory: 512Mi }
+
+  - name: grafana
+    image: grafana/grafana:12.2.0
+    dependsOn: [prometheus]
+    env:
+      # Local learning setup, bound to 127.0.0.1 only: dashboards are visible without login.
+      # Sign in as admin/admin for Explore (ad-hoc PromQL) and to edit dashboards.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/environment.json
+    ports: ["127.0.0.1:3000:3000"]
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    healthcheck:
+      cmd: wget -q -O /dev/null http://localhost:3000/api/health
+    resources: { cpus: 0.5, memory: 256Mi }

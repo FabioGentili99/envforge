@@ -18,6 +18,7 @@ import (
 	"github.com/FabioGentili99/envforge/internal/executor"
 	"github.com/FabioGentili99/envforge/internal/host"
 	"github.com/FabioGentili99/envforge/internal/planner"
+	"github.com/FabioGentili99/envforge/internal/platform"
 	"github.com/FabioGentili99/envforge/internal/spec"
 	"github.com/FabioGentili99/envforge/internal/state"
 	"github.com/FabioGentili99/envforge/internal/version"
@@ -111,32 +112,16 @@ func newUpCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			specPath, _ := filepath.Abs(opts.file)
-			specContent, _ := os.ReadFile(opts.file)
-			st := openState(cmd)
-			if st != nil {
-				defer st.Close()
+			if err := runUp(cmd, s, opts.file, upOptions{keep: keep, timeout: timeout}); err != nil {
+				return err
 			}
-			return withDocker(cmd.Context(), func(d host.Docker) error {
-				start := time.Now()
-				ex := &executor.Executor{Docker: d, Out: cmd.OutOrStdout(), KeepOnFailure: keep, StartTimeout: timeout}
-				started := false
-				ex.Started = func() {
-					started = true
-					record(cmd, st, func(st *state.Store) error { return st.UpStarted(s.Name, specPath, specContent, nodeNames(s)) })
-				}
-				err := ex.Up(cmd.Context(), s)
-				if started { // a refused up (environment already exists) changes nothing
-					record(cmd, st, func(st *state.Store) error { return st.UpFinished(s.Name, time.Since(start), err) })
-				}
-				if err != nil {
-					return err
-				}
-				cmd.Printf("\nEnvironment %q is up. Next:\n", s.Name)
-				cmd.Printf("  envforge status -f %s\n", opts.file)
-				cmd.Printf("  envforge logs -f %s --follow\n", opts.file)
-				return nil
-			})
+			cmd.Printf("\nEnvironment %q is up. Next:\n", s.Name)
+			cmd.Printf("  envforge status -f %s\n", opts.file)
+			cmd.Printf("  envforge logs -f %s --follow\n", opts.file)
+			if platformRunning(cmd) {
+				cmd.Printf("  metrics:  %s\n", platform.DashboardURL(s.Name))
+			}
+			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&keep, "keep-on-failure", false, "don't roll back if creation fails (for debugging)")
@@ -155,20 +140,7 @@ func newDownCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			st := openState(cmd)
-			if st != nil {
-				defer st.Close()
-			}
-			return withDocker(cmd.Context(), func(d host.Docker) error {
-				cmd.Printf("Removing environment %q\n", env)
-				start := time.Now()
-				ex := &executor.Executor{Docker: d, Out: cmd.OutOrStdout()}
-				if err := ex.Down(cmd.Context(), env, do); err != nil {
-					return err
-				}
-				record(cmd, st, func(st *state.Store) error { return st.Down(env, time.Since(start)) })
-				return nil
-			})
+			return runDown(cmd, env, do)
 		},
 	}
 	addEnvFlag(cmd, opts)
@@ -332,4 +304,51 @@ func nodeNames(s *spec.Spec) []string {
 		names = append(names, n.Name)
 	}
 	return names
+}
+
+type upOptions struct {
+	keep    bool
+	timeout time.Duration
+}
+
+// runUp creates an environment and records it in the state database.
+func runUp(cmd *cobra.Command, s *spec.Spec, file string, o upOptions) error {
+	specPath, _ := filepath.Abs(file)
+	specContent, _ := os.ReadFile(file)
+	st := openState(cmd)
+	if st != nil {
+		defer st.Close()
+	}
+	return withDocker(cmd.Context(), func(d host.Docker) error {
+		start := time.Now()
+		ex := &executor.Executor{Docker: d, Out: cmd.OutOrStdout(), KeepOnFailure: o.keep, StartTimeout: o.timeout}
+		started := false
+		ex.Started = func() {
+			started = true
+			record(cmd, st, func(st *state.Store) error { return st.UpStarted(s.Name, specPath, specContent, nodeNames(s)) })
+		}
+		err := ex.Up(cmd.Context(), s)
+		if started { // a refused up (environment already exists) changes nothing
+			record(cmd, st, func(st *state.Store) error { return st.UpFinished(s.Name, time.Since(start), err) })
+		}
+		return err
+	})
+}
+
+// runDown removes an environment and records it in the state database.
+func runDown(cmd *cobra.Command, env string, do executor.DownOptions) error {
+	st := openState(cmd)
+	if st != nil {
+		defer st.Close()
+	}
+	return withDocker(cmd.Context(), func(d host.Docker) error {
+		cmd.Printf("Removing environment %q\n", env)
+		start := time.Now()
+		ex := &executor.Executor{Docker: d, Out: cmd.OutOrStdout()}
+		if err := ex.Down(cmd.Context(), env, do); err != nil {
+			return err
+		}
+		record(cmd, st, func(st *state.Store) error { return st.Down(env, time.Since(start)) })
+		return nil
+	})
 }
