@@ -1,0 +1,31 @@
+# Phase 0 example: two nodes on the same network, reaching each other by name.
+#
+#   envforge up     -f examples/hello-dns/envforge.yaml
+#   docker logs -f hello-client          # prints "server reachable" every 3s
+#   envforge status -f examples/hello-dns/envforge.yaml
+#   envforge down   -f examples/hello-dns/envforge.yaml
+apiVersion: envforge/v1
+name: hello
+
+nodes:
+  - name: server
+    image: nginx:1.27-alpine
+    resources: { cpus: 0.5, memory: 64Mi }
+
+  - name: client
+    image: alpine:3.20
+    env:
+      TARGET: http://server        # "server" resolves through Docker's DNS
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          if wget -qO /dev/null "$TARGET"; then
+            echo "$(date +%T) $TARGET reachable from $(hostname)"
+          else
+            echo "$(date +%T) $TARGET UNREACHABLE"
+          fi
+          sleep 3
+        done
+    resources: { cpus: 0.25, memory: 32Mi }

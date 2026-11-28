@@ -2,21 +2,31 @@ package cli
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestRun(t *testing.T) {
+	dir := t.TempDir()
+	valid := filepath.Join(dir, "valid.yaml")
+	invalid := filepath.Join(dir, "invalid.yaml")
+	writeFile(t, valid, "apiVersion: envforge/v1\nname: demo\nnodes:\n  - name: a\n    image: alpine:3.20\n")
+	writeFile(t, invalid, "apiVersion: envforge/v1\nname: demo\nnodes: []\n")
+
 	tests := []struct {
 		name     string
 		args     []string
 		wantCode int
 		wantOut  string
 	}{
-		{"no args prints usage", nil, 0, "Usage:"},
+		{"no args prints help", nil, 0, "Available Commands"},
 		{"version", []string{"version"}, 0, "envforge dev"},
-		{"help", []string{"--help"}, 0, "Commands:"},
-		{"unknown command", []string{"bogus"}, 2, `unknown command "bogus"`},
+		{"unknown command", []string{"bogus"}, 1, `unknown command "bogus"`},
+		{"validate ok", []string{"validate", "-f", valid}, 0, `environment "demo", 1 nodes`},
+		{"validate error", []string{"validate", "-f", invalid}, 1, "at least one node"},
+		{"validate missing file", []string{"validate", "-f", filepath.Join(dir, "nope.yaml")}, 1, "nope.yaml"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -29,5 +39,12 @@ func TestRun(t *testing.T) {
 				t.Errorf("output %q does not contain %q", out, tt.wantOut)
 			}
 		})
+	}
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

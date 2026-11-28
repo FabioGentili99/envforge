@@ -51,6 +51,18 @@ envforge down
 
 Full example: [`examples/etl-pipeline`](examples/etl-pipeline/envforge.yaml).
 
+## Try it (Phase 0)
+
+Requires Go and a running Docker daemon.
+
+```sh
+go build -o bin/envforge ./cmd/envforge
+./bin/envforge up     -f examples/hello-dns/envforge.yaml
+docker logs -f hello-client      # "http://server reachable from client" every 3s
+./bin/envforge status -f examples/hello-dns/envforge.yaml
+./bin/envforge down   -f examples/hello-dns/envforge.yaml
+```
+
 ## Documentation
 
 - [Architecture](docs/architecture.md)

@@ -2,8 +2,8 @@
 
 | Phase | Goal | Scope | Status |
 |---|---|---|---|
-| **0: Spike** | Learn the Docker SDK | Read a minimal `envforge.yaml`, create a bridge network, start 2 containers that reach each other by name, tear down | ⬜ Next |
-| **1: MVP (single host)** | Usable for the ETL scenario | Spec model + JSON Schema + validation; `validate`, `plan`, `up`, `down`, `status`, `logs`, `exec`; build from public git repos; catalog v1 (postgres, kafka, redis, nginx); `depends_on` + health checks; ports; labels; SQLite state; rollback; `doctor` | ⬜ |
+| **0: Spike** | Learn the Docker SDK | Read a minimal `envforge.yaml`, create a bridge network, start 2 containers that reach each other by name, tear down | ✅ Done |
+| **1: MVP (single host)** | Usable for the ETL scenario | Spec model + JSON Schema + validation; `validate`, `plan`, `up`, `down`, `status`, `logs`, `exec`; build from public git repos; catalog v1 (postgres, kafka, redis, nginx); `depends_on` + health checks; ports; labels; SQLite state; rollback; `doctor` | ⬜ Next |
 | **2: Observability** | See everything | `platform up/down`; Prometheus, cAdvisor, node_exporter, Loki, Alloy, Grafana; provisioned dashboards; catalog exporters; Alertmanager + default rules + webhook into CLI | ⬜ |
 | **3: Chaos** | Test resilience | kill / pause / restart, latency, loss, partition, stress, heal; Grafana annotations | ⬜ |
 | **4: Multi-host (Raspberry Pi 3B)** | Real distribution | [ADR-0009](adr/0009-cross-host-networking.md) port-routed network driver; `host add/bootstrap`; SSH Docker clients; buildx multi-arch; local registry; placement + per-host budget validation | ⬜ |

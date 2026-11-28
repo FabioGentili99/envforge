@@ -110,6 +110,7 @@ Primary goal: **learning**. Clear, understandable internals matter more than cov
 | **Catalog** | `internal/catalog` + `catalog/` | Loads and renders service templates (defaults, health checks, exporters, dashboards) |
 | **Network manager** | `internal/network` | Shared network, DNS names, published ports |
 | **Chaos engine** | `internal/chaos` | Fault injection through sidecar containers |
+| **Labels** | `internal/labels` | The `envforge.*` labels put on every Docker resource, and the matching filters |
 | **Monitor** | `internal/monitor` | Writes Prometheus `file_sd` targets and receives Alertmanager webhooks |
 | **Platform stack** | `platform/` | Configs for Prometheus, Alertmanager, Loki, Grafana and the registry |
 
