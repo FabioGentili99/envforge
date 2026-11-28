@@ -33,3 +33,5 @@ ADRs are never deleted. Superseded ones are marked as such.
 | [0026](0026-hand-written-json-schema.md) | Hand-written JSON Schema, kept in sync by tests | Accepted |
 | [0027](0027-state-history-and-doctor.md) | State database, history and `envforge doctor` | Accepted |
 | [0028](0028-platform-as-an-environment.md) | The monitoring platform is an envforge environment | Accepted |
+| [0029](0029-centralized-logs.md) | Centralized logs with Loki and Alloy | Accepted |
+| [0030](0030-graceful-ordered-shutdown.md) | Graceful shutdown in reverse dependency order | Accepted |

@@ -143,6 +143,9 @@ def main():
         "group.id": "processor",
         "enable.auto.commit": False,
         "auto.offset.reset": "earliest",  # a new group starts from the oldest event
+        # A consumer that crashes without leaving the group blocks the next rebalance until its
+        # session expires. 10s instead of the default 45s keeps that wait short (see README.md).
+        "session.timeout.ms": 10000,
     })
     consumer.subscribe(TOPICS)
     open("/tmp/healthy", "w").close()

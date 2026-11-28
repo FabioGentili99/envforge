@@ -12,6 +12,9 @@ const (
 	Env = "envforge.env"
 	// Node holds the node name (containers only).
 	Node = "envforge.node"
+	// DependsOn holds the comma-separated dependencies of a node (containers
+	// only), so `down` can stop dependents first without the spec.
+	DependsOn = "envforge.depends-on"
 )
 
 // ForEnv returns the labels for an environment-level resource (e.g. a network).

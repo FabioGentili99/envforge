@@ -181,23 +181,42 @@ func newStatusCmd(opts *options) *cobra.Command {
 }
 
 func newLogsCmd(opts *options) *cobra.Command {
-	var lo executor.LogsOptions
+	var (
+		lo      executor.LogsOptions
+		history bool
+		since   time.Duration
+	)
 	cmd := &cobra.Command{
 		Use:   "logs [node...]",
 		Short: "Show the logs of the environment's nodes",
+		Long: "Show the logs of the environment's nodes, read from Docker.\n\n" +
+			"With the platform running (envforge platform up), logs are also kept in Loki:\n" +
+			"for an environment that is not running, or with --history, they are read\n" +
+			"from there, so logs of removed or recreated environments stay available.",
 		Example: "  envforge logs                 # all nodes\n" +
 			"  envforge logs db --follow     # stream one node\n" +
-			"  envforge logs --tail 20 api worker",
+			"  envforge logs --tail 20 api worker\n" +
+			"  envforge logs --env etl --since 24h processor   # after envforge down",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if history && lo.Follow {
+				return fmt.Errorf("--follow reads live logs from Docker and can't be combined with --history")
+			}
 			env, err := envName(opts)
 			if err != nil {
 				return err
 			}
 			lo.Nodes = args
+			hq := historyQuery{env: env, nodes: args, since: since, tail: lo.Tail}
+			if history {
+				return printHistory(cmd, hq)
+			}
 			return withDocker(cmd.Context(), func(d host.Docker) error {
 				err := (&executor.Executor{Docker: d}).Logs(cmd.Context(), env, lo, cmd.OutOrStdout())
-				if errors.Is(err, context.Canceled) {
+				switch {
+				case errors.Is(err, context.Canceled):
 					return nil // Ctrl+C while following
+				case errors.Is(err, executor.ErrNotRunning) && !lo.Follow:
+					return historyFallback(cmd, hq, err)
 				}
 				return err
 			})
@@ -206,6 +225,8 @@ func newLogsCmd(opts *options) *cobra.Command {
 	addEnvFlag(cmd, opts)
 	cmd.Flags().BoolVar(&lo.Follow, "follow", false, "stream new log lines")
 	cmd.Flags().StringVar(&lo.Tail, "tail", "all", "number of lines to show from the end of the logs")
+	cmd.Flags().BoolVar(&history, "history", false, "read the logs from the platform's Loki instead of Docker")
+	cmd.Flags().DurationVar(&since, "since", 24*time.Hour, "with history: how far back to look")
 	return cmd
 }
 

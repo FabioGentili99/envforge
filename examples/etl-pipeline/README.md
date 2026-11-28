@@ -96,6 +96,26 @@ But a crash in the short gap *between* the database commit and the offset commit
 (up to 2 seconds of events) twice. Making this exactly-once means storing the offsets in Postgres in
 the same transaction as the aggregates. That's a good exercise.
 
+**Consumer groups and crashes.** On `down`, envforge stops the processor before Kafka, so the
+processor can leave its consumer group. A crash can't do that. Kill the processor, recreate the
+environment and read what Kafka did, after the fact, from the platform's logs:
+
+```sh
+docker kill etl-processor
+envforge down -f examples/etl-pipeline/envforge.yaml
+envforge up   -f examples/etl-pipeline/envforge.yaml
+envforge logs -f examples/etl-pipeline/envforge.yaml kafka | grep "group processor"
+```
+
+Kafka keeps the dead member until its session expires. Until then the new processor gets no
+partitions ("Preparing to rebalance"), then "has failed, removing it" and "Stabilized". The processor
+sets `session.timeout.ms` to 10s, so the wait is about 10 seconds. With the default of 45s, and runs
+shorter than that, a processor can sit idle forever.
+
+**Logs after the fact.** With the platform running, `envforge down` doesn't lose the logs:
+`envforge logs --env etl --since 1h processor` reads them from Loki, and the dashboard's logs row
+searches them.
+
 **Change the load.** `ORDERS_RATE=200 envforge up ...` (after a `down`), or put the rates in `.env`
 (see [.env.example](.env.example)).
 

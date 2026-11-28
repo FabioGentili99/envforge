@@ -57,8 +57,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Grafana "Environment overview" dashboard: nodes, age, CPU, memory, network, CPU throttling, memory
   against the limit, host CPU/memory/disk, CPU per environment.
 - `envforge up` prints the dashboard link of the environment when the platform is running.
+- Centralized logs: Loki (15-day retention) and Grafana Alloy in the platform; every envforge container's
+  logs are labelled `env`, `node`, `stream` (ADR-0029). The dashboard has a logs row: log and error lines
+  per node and a searchable logs panel.
+- `envforge logs` reads from Loki for environments that are not running, so logs survive `down`;
+  `--history` forces Loki, `--since` sets the lookback.
+- When a node exits or turns unhealthy during `up`, the error shows its last log lines (the rollback
+  removes the container).
+- Containers carry an `envforge.depends-on` label.
 
 ### Changed
+- `envforge down` stops nodes gracefully (SIGTERM, then SIGKILL after the stop timeout) in reverse
+  dependency order before removing them, so consumers can commit and leave their groups (ADR-0030).
+  The rollback of a failed `up` still kills immediately.
+- The `examples/etl-pipeline` processor uses a 10s Kafka session timeout.
 - The environment name `platform` is reserved.
 - On Windows, bind sources starting with `/` (paths in the Docker Desktop VM, e.g. `/var/run/docker.sock`)
   are no longer checked for existence on the local machine.

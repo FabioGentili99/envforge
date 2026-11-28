@@ -134,6 +134,11 @@ func TestUpFailures(t *testing.T) {
 			f.Health["demo-db"] = []container.HealthStatus{container.Starting, container.Unhealthy}
 		}, 0, "node db is unhealthy: last check exited 1: connection refused"},
 		{"exits", func(f *dockertest.Fake) { f.ExitCode["demo-api"] = 3 }, 0, "node api exited with code 3"},
+		// The container is removed by the rollback: its last words must be in the error.
+		{"exits with logs", func(f *dockertest.Fake) {
+			f.ExitCode["demo-api"] = 3
+			f.Logs["demo-api"] = "starting\nFATAL: cannot open /config.yaml\n"
+		}, 0, "exited with code 3 before becoming ready\n  last log lines:\n    starting\n    FATAL: cannot open /config.yaml"},
 		{"timeout", func(f *dockertest.Fake) {
 			f.Health["demo-db"] = []container.HealthStatus{container.Starting}
 		}, 50 * time.Millisecond, "not ready within 50ms"},
@@ -200,6 +205,58 @@ func TestDownOnlyTouchesItsEnvironment(t *testing.T) {
 	}
 	if st, _ := ex.Status(context.Background(), "demo"); len(st) != 0 {
 		t.Errorf("demo still has %d nodes", len(st))
+	}
+	// Running nodes get SIGTERM first, so they can shut down cleanly.
+	for _, n := range []string{"demo-db", "demo-api"} {
+		if f.EventIndex("stop:"+n) < 0 {
+			t.Errorf("%s was not stopped gracefully before removal; events: %v", n, f.Events)
+		}
+	}
+}
+
+// Dependents stop before their dependencies: app (depends on api and cache)
+// before api, api before db. Read from labels only: Down has no spec.
+func TestDownStopsInReverseDependencyOrder(t *testing.T) {
+	f := dockertest.New()
+	ex := newExecutor(f)
+	if err := ex.Up(context.Background(), mustParse(t, demoSpec)); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.Created["demo-app"].Config.Labels[labels.DependsOn]; got == "" {
+		t.Fatalf("app has no %s label", labels.DependsOn)
+	}
+	if err := ex.Down(context.Background(), "demo", DownOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, pair := range [][2]string{{"demo-app", "demo-api"}, {"demo-api", "demo-db"}, {"demo-app", "demo-cache"}} {
+		first, then := f.EventIndex("stop:"+pair[0]), f.EventIndex("stop:"+pair[1])
+		if first < 0 || then < 0 || first > then {
+			t.Errorf("%s must stop before %s; events: %v", pair[0], pair[1], f.Events)
+		}
+	}
+}
+
+func TestStopWavesWithoutLabelsStopsTogether(t *testing.T) {
+	ctrs := []container.Summary{
+		{Labels: labels.ForNode("old", "a")},
+		{Labels: labels.ForNode("old", "b")},
+	}
+	if w := stopWaves(ctrs); len(w) != 1 || len(w[0]) != 2 {
+		t.Errorf("waves = %v, want one wave with both nodes", w)
+	}
+}
+
+// A failed up is rolled back quickly: no graceful stop.
+func TestRollbackKillsWithoutGracefulStop(t *testing.T) {
+	f := dockertest.New()
+	f.ExitCode["demo-api"] = 3
+	if err := newExecutor(f).Up(context.Background(), mustParse(t, demoSpec)); err == nil {
+		t.Fatal("Up should fail")
+	}
+	for _, e := range f.Events {
+		if strings.HasPrefix(e, "stop:") {
+			t.Errorf("rollback stopped %s gracefully; it must kill", e)
+		}
 	}
 }
 

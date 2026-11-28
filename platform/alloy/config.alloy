@@ -1,0 +1,55 @@
+// Grafana Alloy configuration of the envforge platform (ADR-0029).
+// Ships the logs of every envforge container to Loki, labelled with env, node and stream.
+
+// Find the containers envforge created, through the Docker socket.
+discovery.docker "envforge" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "2s"
+
+  filter {
+    name   = "label"
+    values = ["envforge.managed=true"]
+  }
+}
+
+// Turn container labels into Loki labels. Keep the label set small:
+// every distinct combination is a separate stream in Loki.
+discovery.relabel "envforge" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_env"]
+    target_label  = "env"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_node"]
+    target_label  = "node"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_log_stream"]
+    target_label  = "stream"
+  }
+  // Grafana's Logs Drilldown groups by service_name: make it "env/node" instead of "unknown_service".
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_env", "__meta_docker_container_label_envforge_node"]
+    separator     = "/"
+    target_label  = "service_name"
+  }
+}
+
+// Read the logs through the Docker API (works the same on Docker Desktop and Linux).
+// Read positions are kept in --storage.path, so a restart neither loses nor repeats lines.
+loki.source.docker "envforge" {
+  host             = "unix:///var/run/docker.sock"
+  targets          = discovery.docker.envforge.targets
+  relabel_rules    = discovery.relabel.envforge.rules
+  refresh_interval = "2s"
+  labels           = { host = "local" }
+  forward_to       = [loki.write.platform.receiver]
+}
+
+loki.write "platform" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

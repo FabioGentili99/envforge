@@ -70,12 +70,14 @@ go build -o bin/envforge ./cmd/envforge
 ./bin/envforge doctor                                          # check setup, find leftovers
 ```
 
-Monitoring for every environment on the host (Prometheus + Grafana, history kept after `down`):
+Metrics and logs for every environment on the host (Prometheus, Loki, Grafana; history kept after `down`):
 
 ```sh
 ./bin/envforge platform up        # then open http://localhost:3000
 ./bin/envforge up -f examples/etl-pipeline/envforge.yaml       # prints its dashboard link
-./bin/envforge platform down      # metric history is kept (--volumes deletes it)
+./bin/envforge down -f examples/etl-pipeline/envforge.yaml
+./bin/envforge logs --env etl processor                        # still there, read from Loki
+./bin/envforge platform down      # history is kept (--volumes deletes it)
 ```
 
 ## Documentation

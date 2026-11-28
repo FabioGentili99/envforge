@@ -204,6 +204,18 @@ func (f *Fake) ContainerList(_ context.Context, o client.ContainerListOptions) (
 	return client.ContainerListResult{Items: out}, nil
 }
 
+func (f *Fake) ContainerStop(_ context.Context, id string, _ client.ContainerStopOptions) (client.ContainerStopResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Events = append(f.Events, "stop:"+id)
+	for i := range f.Containers {
+		if f.Containers[i].ID == id {
+			f.Containers[i].State = container.StateExited
+		}
+	}
+	return client.ContainerStopResult{}, nil
+}
+
 func (f *Fake) ContainerRemove(_ context.Context, id string, _ client.ContainerRemoveOptions) (client.ContainerRemoveResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

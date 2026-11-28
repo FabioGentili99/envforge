@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -87,7 +89,7 @@ func (e *Executor) Up(ctx context.Context, s *spec.Spec) (err error) {
 		// Use a context that survives cancellation: ctx may be the one that was cancelled (Ctrl+C).
 		rbCtx := context.WithoutCancel(ctx)
 		// Remove only the volumes this run created: pre-existing ones hold user data.
-		rbErr := errors.Join(e.Down(rbCtx, s.Name, DownOptions{}), e.removeVolumes(rbCtx, newVolumes))
+		rbErr := errors.Join(e.Down(rbCtx, s.Name, DownOptions{Kill: true}), e.removeVolumes(rbCtx, newVolumes))
 		if rbErr != nil {
 			err = errors.Join(err, fmt.Errorf("rollback: %w", rbErr))
 		}
@@ -118,15 +120,24 @@ func (e *Executor) Up(ctx context.Context, s *spec.Spec) (err error) {
 type DownOptions struct {
 	// RemoveVolumes also deletes the environment's named volumes and their data.
 	RemoveVolumes bool
+	// Kill skips the graceful stop (used by the rollback of a failed up).
+	Kill bool
 }
 
 // Down removes every container and the network of an environment, and its
 // named volumes if requested. It only relies on labels, so it also works
 // without the original spec.
+//
+// Running nodes are first stopped in parallel with SIGTERM, so they can shut
+// down cleanly (flush buffers, commit offsets); Docker sends SIGKILL to those
+// still running after the container's stop timeout (10s by default).
 func (e *Executor) Down(ctx context.Context, env string, opts DownOptions) error {
 	ctrs, err := e.containers(ctx, env)
 	if err != nil {
 		return err
+	}
+	if !opts.Kill {
+		e.stopAll(ctx, ctrs)
 	}
 	var errs []error
 	for _, c := range ctrs {
@@ -154,6 +165,66 @@ func (e *Executor) Down(ctx context.Context, env string, opts DownOptions) error
 		e.logf("  kept %d volume(s) with their data: %v (add --volumes to delete them)\n", len(vols), vols)
 	}
 	return errors.Join(errs...)
+}
+
+// stopAll stops the running containers in reverse dependency order: a node
+// stops only after every node that depends on it, so a consumer can still
+// reach its broker or database while it shuts down (commit offsets, leave its
+// consumer group). Nodes within a wave stop in parallel. Errors are ignored:
+// the forced removal that follows takes care of containers that didn't stop.
+func (e *Executor) stopAll(ctx context.Context, ctrs []container.Summary) {
+	byNode := make(map[string]container.Summary, len(ctrs))
+	for _, c := range ctrs {
+		if c.State == container.StateRunning {
+			byNode[c.Labels[labels.Node]] = c
+		}
+	}
+	for _, wave := range stopWaves(ctrs) {
+		var wg sync.WaitGroup
+		for _, node := range wave {
+			c, ok := byNode[node]
+			if !ok {
+				continue
+			}
+			wg.Go(func() {
+				start := time.Now()
+				if _, err := e.Docker.ContainerStop(ctx, c.ID, client.ContainerStopOptions{}); err == nil {
+					e.logf("✓ stopped node %s (%s)\n", node, time.Since(start).Round(100*time.Millisecond))
+				}
+			})
+		}
+		wg.Wait()
+	}
+}
+
+// stopWaves rebuilds the dependency graph from the containers' labels and
+// returns the start waves reversed. Containers created by an envforge without
+// the depends-on label all stop together.
+func stopWaves(ctrs []container.Summary) [][]string {
+	g := &spec.Spec{}
+	present := map[string]bool{}
+	for _, c := range ctrs {
+		present[c.Labels[labels.Node]] = true
+	}
+	for _, c := range ctrs {
+		n := spec.Node{Name: c.Labels[labels.Node]}
+		for _, d := range strings.Split(c.Labels[labels.DependsOn], ",") {
+			if present[d] { // a dependency removed by hand is simply ignored
+				n.DependsOn = append(n.DependsOn, d)
+			}
+		}
+		g.Nodes = append(g.Nodes, n)
+	}
+	waves, err := g.Waves()
+	if err != nil { // labels edited by hand into a cycle: stop everything at once
+		all := make([]string, 0, len(g.Nodes))
+		for _, n := range g.Nodes {
+			all = append(all, n.Name)
+		}
+		return [][]string{all}
+	}
+	slices.Reverse(waves)
+	return waves
 }
 
 // containers lists all containers (running or not) of an environment.

@@ -26,6 +26,7 @@ const Name = "platform"
 const (
 	GrafanaURL    = "http://localhost:3000"
 	PrometheusURL = "http://localhost:9090"
+	LokiURL       = "http://localhost:3100"
 )
 
 // Node names of the platform services.

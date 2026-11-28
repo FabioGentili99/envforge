@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/moby/moby/api/types/container"
 	dnetwork "github.com/moby/moby/api/types/network"
@@ -40,7 +41,7 @@ func (e *Executor) createNode(ctx context.Context, s *spec.Spec, netID string, n
 			Cmd:          n.Command,
 			Env:          envList(n.Env),
 			Hostname:     n.Name,
-			Labels:       labels.ForNode(env, n.Name),
+			Labels:       nodeLabels(env, n),
 			ExposedPorts: exposed,
 			Healthcheck:  healthConfig(n.Healthcheck),
 		},
@@ -63,6 +64,16 @@ func (e *Executor) createNode(ctx context.Context, s *spec.Spec, netID string, n
 		return "", fmt.Errorf("create node %s: %w", n.Name, err)
 	}
 	return res.ID, nil
+}
+
+// nodeLabels returns the container labels of a node, including its
+// dependencies so that Down can stop nodes in reverse dependency order.
+func nodeLabels(env string, n spec.Node) map[string]string {
+	l := labels.ForNode(env, n.Name)
+	if len(n.DependsOn) > 0 {
+		l[labels.DependsOn] = strings.Join(n.DependsOn, ",")
+	}
+	return l
 }
 
 // healthConfig translates the spec healthcheck into Docker's HEALTHCHECK.

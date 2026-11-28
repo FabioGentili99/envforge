@@ -113,8 +113,8 @@ Primary goal: **learning**. Clear, understandable internals matter more than cov
 | **Network manager** | `internal/network` | Shared network, DNS names, published ports |
 | **Chaos engine** | `internal/chaos` | Fault injection through sidecar containers |
 | **Labels** | `internal/labels` | The `envforge.*` labels put on every Docker resource, and the matching filters |
-| **Monitor** | `internal/monitor` | Writes Prometheus `file_sd` targets and receives Alertmanager webhooks |
-| **Platform** | `internal/platform` + `platform/` | The monitoring stack as an embedded envforge spec, copied to `~/.envforge/platform` and run by the executor ([ADR-0028](adr/0028-platform-as-an-environment.md)). Phase 2 adds Loki, Alloy, Alertmanager; Phase 4 the registry |
+| **Monitor** | `internal/monitor` | Client side of the platform: reads log history from Loki (`envforge logs` for removed environments). Later: Prometheus `file_sd` targets, alerts |
+| **Platform** | `internal/platform` + `platform/` | The monitoring stack as an embedded envforge spec, copied to `~/.envforge/platform` and run by the executor ([ADR-0028](adr/0028-platform-as-an-environment.md)). Includes Loki + Alloy for logs ([ADR-0029](adr/0029-centralized-logs.md)); Alertmanager comes later in Phase 2, the registry in Phase 4 |
 
 ## 5. Environment spec (YAML)
 
@@ -149,7 +149,7 @@ Every Docker resource gets these labels:
 6. **Register monitoring**: write `file_sd` targets and attach the catalog exporters.
 7. **Report**: node table, endpoints/ports, Grafana dashboard link.
 
-On failure the executor tears down everything it created. `--keep-on-failure` keeps it for debugging.
+On failure the executor puts the failing node's last log lines into the error, then tears down everything it created. `--keep-on-failure` keeps it for debugging. `down` stops nodes gracefully in reverse dependency order, read from the `envforge.depends-on` labels ([ADR-0030](adr/0030-graceful-ordered-shutdown.md)).
 
 ## 7. Observability
 
@@ -159,7 +159,7 @@ On failure the executor tears down everything it created. `--keep-on-failure` ke
 | Host metrics (incl. Pi temperature / throttling) | node_exporter (one per host) |
 | Service metrics | Exporters declared by catalog templates |
 | Metrics storage + alert rules | Prometheus (`file_sd`, 15-day retention) |
-| Logs | Grafana Alloy (per host) → Loki |
+| Logs | Grafana Alloy (per host, Docker API) → Loki, 15-day retention; `envforge logs` falls back to Loki for removed environments |
 | Alerts | Prometheus rules → Alertmanager → webhook into envforge (CLI/UI) |
 | Dashboards | Grafana, auto-provisioned |
 

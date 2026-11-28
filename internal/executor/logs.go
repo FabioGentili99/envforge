@@ -8,8 +8,10 @@ import (
 	"io"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
@@ -18,6 +20,9 @@ import (
 
 	"github.com/FabioGentili99/envforge/internal/labels"
 )
+
+// ErrNotRunning is returned when an environment has no containers.
+var ErrNotRunning = errors.New("not running")
 
 // LogsOptions selects which logs to show.
 type LogsOptions struct {
@@ -35,7 +40,7 @@ func (e *Executor) Logs(ctx context.Context, env string, opts LogsOptions, w io.
 		return err
 	}
 	if len(ctrs) == 0 {
-		return fmt.Errorf("environment %q is not running", env)
+		return fmt.Errorf("environment %q is %w", env, ErrNotRunning)
 	}
 	targets, err := selectNodes(ctrs, opts.Nodes)
 	if err != nil {
@@ -84,6 +89,37 @@ func (e *Executor) Logs(ctx context.Context, env string, opts LogsOptions, w io.
 		g.Go(func() error { return stream(gctx, c) })
 	}
 	return g.Wait()
+}
+
+// failureLogLines is how many log lines a start failure shows.
+const failureLogLines = 15
+
+// lastLogs returns the last log lines of a container, formatted to append to
+// an error. A failed up rolls back and removes the container, so this is the
+// user's only chance to see why it failed. Returns "" if there are no logs.
+func (e *Executor) lastLogs(ctx context.Context, id string) string {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	rc, err := e.Docker.ContainerLogs(ctx, id, client.ContainerLogsOptions{
+		ShowStdout: true, ShowStderr: true, Tail: strconv.Itoa(failureLogLines),
+	})
+	if err != nil {
+		return ""
+	}
+	defer rc.Close()
+	var buf bytes.Buffer
+	if _, err := stdcopy.StdCopy(&buf, &buf, rc); err != nil && buf.Len() == 0 {
+		return ""
+	}
+	text := strings.TrimRight(buf.String(), "\r\n")
+	if text == "" {
+		return ""
+	}
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		lines[i] = "    " + strings.TrimSuffix(l, "\r")
+	}
+	return "\n  last log lines:\n" + strings.Join(lines, "\n")
 }
 
 // selectNodes filters containers by node name, sorted by name.

@@ -83,7 +83,7 @@ func (e *Executor) waitReady(ctx context.Context, node, id string) error {
 		case st == nil:
 			// not reported yet, keep polling
 		case !st.Running && !st.Restarting:
-			return fmt.Errorf("node %s exited with code %d before becoming ready (see: envforge logs %s)", node, st.ExitCode, node)
+			return fmt.Errorf("node %s exited with code %d before becoming ready%s", node, st.ExitCode, e.lastLogs(ctx, id))
 		case st.Health == nil:
 			e.logf("✓ %s running\n", node)
 			return nil
@@ -91,7 +91,7 @@ func (e *Executor) waitReady(ctx context.Context, node, id string) error {
 			e.logf("✓ %s healthy after %s\n", node, time.Since(start).Round(100*time.Millisecond))
 			return nil
 		case st.Health.Status == container.Unhealthy:
-			return fmt.Errorf("node %s is unhealthy%s", node, lastHealthOutput(st.Health))
+			return fmt.Errorf("node %s is unhealthy%s%s", node, lastHealthOutput(st.Health), e.lastLogs(ctx, id))
 		default:
 			if !announced {
 				e.logf("… %s started, waiting until healthy\n", node)

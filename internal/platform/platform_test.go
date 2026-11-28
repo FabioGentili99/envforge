@@ -107,7 +107,7 @@ func TestDashboards(t *testing.T) {
 			if d.UID == "" {
 				t.Error("dashboard needs a fixed uid, so links keep working")
 			}
-			vars := map[string]bool{"__rate_interval": true, "__range": true, "__interval": true}
+			vars := map[string]bool{"__rate_interval": true, "__range": true, "__interval": true, "__auto": true}
 			for _, v := range d.Templating.List {
 				vars[v.Name] = true
 			}

@@ -63,9 +63,37 @@ nodes:
       cmd: wget -q -O /dev/null http://localhost:9090/-/ready
     resources: { cpus: 1, memory: 512Mi }
 
+  # Centralized logs: stores the log lines of every envforge container, labelled env/node/stream.
+  - name: loki
+    image: grafana/loki:3.5.3
+    command: [-config.file=/etc/loki/loki.yaml]
+    ports: ["127.0.0.1:3100:3100"]        # envforge logs reads removed environments from here
+    volumes:
+      - ./loki:/etc/loki:ro
+      - loki-data:/loki                  # log history, kept by `platform down`
+    healthcheck:
+      cmd: wget -q -O /dev/null http://localhost:3100/ready
+      startPeriod: 10s
+    resources: { cpus: 0.5, memory: 256Mi }
+
+  # Log shipper: follows the logs of envforge containers through the Docker API and pushes them to Loki.
+  - name: alloy
+    image: grafana/alloy:v1.10.0
+    dependsOn: [loki]
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./alloy:/etc/alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data   # read positions: no lost or repeated lines after a restart
+    resources: { cpus: 0.25, memory: 192Mi }
+
   - name: grafana
     image: grafana/grafana:12.2.0
-    dependsOn: [prometheus]
+    dependsOn: [prometheus, loki]
     env:
       # Local learning setup, bound to 127.0.0.1 only: dashboards are visible without login.
       # Sign in as admin/admin for Explore (ad-hoc PromQL) and to edit dashboards.

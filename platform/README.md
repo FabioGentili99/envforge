@@ -12,14 +12,18 @@ These files are embedded in the binary and copied to `~/.envforge/platform/` on 
 | cAdvisor | CPU, memory, network, disk I/O of every container, labelled `env` / `node` | - |
 | node_exporter | Host metrics (on Docker Desktop: the Docker VM) | - |
 | Prometheus | Metrics storage (15 days / 2 GB) | http://localhost:9090 |
+| Loki | Log storage (15 days), read by Grafana and `envforge logs` | http://localhost:3100 (API) |
+| Alloy | Ships the logs of every envforge container to Loki, through the Docker API | - |
 | Grafana | Dashboards, provisioned from [grafana/dashboards](grafana/dashboards) | http://localhost:3000 |
 
-Coming in the next Phase 2 steps: Loki + Alloy (logs), service metrics via
+Coming in the next Phase 2 steps: service metrics via
 [prometheus/targets](prometheus/targets), Alertmanager and alert rules.
 The local image registry comes with multi-host support (Phase 4).
 
 | Path | Content |
 |---|---|
 | [prometheus/prometheus.yml](prometheus/prometheus.yml) | Scrape jobs, `env`/`node` relabelling |
-| [grafana/provisioning](grafana/provisioning) | Datasource and dashboard provider |
+| [loki/loki.yaml](loki/loki.yaml) | Single-process Loki, filesystem storage, retention |
+| [alloy/config.alloy](alloy/config.alloy) | Container discovery and log labels |
+| [grafana/provisioning](grafana/provisioning) | Datasources (Prometheus, Loki) and dashboard provider |
 | [grafana/dashboards](grafana/dashboards) | Dashboard JSON (fixed uids, linked from `envforge up`) |
