@@ -43,6 +43,9 @@ type Executor struct {
 	StartTimeout time.Duration
 	// PollInterval is how often readiness is checked.
 	PollInterval time.Duration
+	// Started, if set, is called by Up once it has checked that the
+	// environment doesn't exist yet, right before it changes anything.
+	Started func()
 
 	mu sync.Mutex // serializes writes to Out from concurrent goroutines
 }
@@ -67,6 +70,9 @@ func (e *Executor) Up(ctx context.Context, s *spec.Spec) (err error) {
 		return fmt.Errorf("%w: %q has %d container(s), run 'envforge down' first", ErrAlreadyExists, s.Name, len(existing))
 	}
 	e.logf("Creating environment %q\n", s.Name)
+	if e.Started != nil {
+		e.Started()
+	}
 
 	if err := e.prepareImages(ctx, s); err != nil {
 		return err

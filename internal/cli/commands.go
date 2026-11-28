@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"text/tabwriter"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/FabioGentili99/envforge/internal/host"
 	"github.com/FabioGentili99/envforge/internal/planner"
 	"github.com/FabioGentili99/envforge/internal/spec"
+	"github.com/FabioGentili99/envforge/internal/state"
 	"github.com/FabioGentili99/envforge/internal/version"
 )
 
@@ -109,9 +111,25 @@ func newUpCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			specPath, _ := filepath.Abs(opts.file)
+			specContent, _ := os.ReadFile(opts.file)
+			st := openState(cmd)
+			if st != nil {
+				defer st.Close()
+			}
 			return withDocker(cmd.Context(), func(d host.Docker) error {
+				start := time.Now()
 				ex := &executor.Executor{Docker: d, Out: cmd.OutOrStdout(), KeepOnFailure: keep, StartTimeout: timeout}
-				if err := ex.Up(cmd.Context(), s); err != nil {
+				started := false
+				ex.Started = func() {
+					started = true
+					record(cmd, st, func(st *state.Store) error { return st.UpStarted(s.Name, specPath, specContent, nodeNames(s)) })
+				}
+				err := ex.Up(cmd.Context(), s)
+				if started { // a refused up (environment already exists) changes nothing
+					record(cmd, st, func(st *state.Store) error { return st.UpFinished(s.Name, time.Since(start), err) })
+				}
+				if err != nil {
 					return err
 				}
 				cmd.Printf("\nEnvironment %q is up. Next:\n", s.Name)
@@ -137,10 +155,19 @@ func newDownCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			st := openState(cmd)
+			if st != nil {
+				defer st.Close()
+			}
 			return withDocker(cmd.Context(), func(d host.Docker) error {
 				cmd.Printf("Removing environment %q\n", env)
+				start := time.Now()
 				ex := &executor.Executor{Docker: d, Out: cmd.OutOrStdout()}
-				return ex.Down(cmd.Context(), env, do)
+				if err := ex.Down(cmd.Context(), env, do); err != nil {
+					return err
+				}
+				record(cmd, st, func(st *state.Store) error { return st.Down(env, time.Since(start)) })
+				return nil
 			})
 		},
 	}
@@ -297,4 +324,12 @@ func dash(s string) string {
 		return "-"
 	}
 	return s
+}
+
+func nodeNames(s *spec.Spec) []string {
+	names := make([]string, 0, len(s.Nodes))
+	for _, n := range s.Nodes {
+		names = append(names, n.Name)
+	}
+	return names
 }

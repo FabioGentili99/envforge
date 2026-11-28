@@ -3,8 +3,8 @@
 | Phase | Goal | Scope | Status |
 |---|---|---|---|
 | **0: Spike** | Learn the Docker SDK | Read a minimal `envforge.yaml`, create a bridge network, start 2 containers that reach each other by name, tear down | ✅ Done |
-| **1: MVP (single host)** | Usable for the ETL scenario | Spec model + JSON Schema + validation; `validate`, `plan`, `up`, `down`, `status`, `logs`, `exec`; build from public git repos; catalog v1 (postgres, kafka, redis, nginx); `dependsOn` + health checks; ports; labels; SQLite state; rollback; `doctor` | 🟡 In progress |
-| **2: Observability** | See everything | `platform up/down`; Prometheus, cAdvisor, node_exporter, Loki, Alloy, Grafana; provisioned dashboards; catalog exporters; Alertmanager + default rules + webhook into CLI | ⬜ |
+| **1: MVP (single host)** | Usable for the ETL scenario | Spec model + JSON Schema + validation; `validate`, `plan`, `up`, `down`, `status`, `logs`, `exec`; build from public git repos; catalog v1 (postgres, kafka, redis, nginx); `dependsOn` + health checks; ports; labels; SQLite state; rollback; `doctor` | ✅ Done |
+| **2: Observability** | See everything | `platform up/down`; Prometheus, cAdvisor, node_exporter, Loki, Alloy, Grafana; provisioned dashboards; catalog exporters; Alertmanager + default rules + webhook into CLI | ⬜ Next |
 | **3: Chaos** | Test resilience | kill / pause / restart, latency, loss, partition, stress, heal; Grafana annotations | ⬜ |
 | **4: Multi-host (Raspberry Pi 3B)** | Real distribution | [ADR-0009](adr/0009-cross-host-networking.md) port-routed network driver; `host add/bootstrap`; SSH Docker clients; buildx multi-arch; local registry; placement + per-host budget validation | ⬜ |
 | **5: UX** | Comfort | Web UI (topology, status, YAML editor, Grafana links); blueprints (etl-pipeline, microservices, web-app); snapshots save/restore | ⬜ |
@@ -20,7 +20,7 @@
 - [x] Catalog format + postgres, kafka, redis, nginx; `catalog list|show`; user templates in `~/.envforge/catalog` ([ADR-0024](adr/0024-catalog-template-format.md))
 - [x] Build nodes from public git repos or local folders, `envforge build` ([ADR-0025](adr/0025-builds-via-docker-buildx.md))
 - [x] JSON Schema for editors, `envforge schema`, drift tests ([ADR-0026](adr/0026-hand-written-json-schema.md))
-- [ ] SQLite state + `doctor`
+- [x] SQLite state, `list`, `history`, `doctor [--fix]` ([ADR-0027](adr/0027-state-history-and-doctor.md))
 
 ## Ideas (unscheduled)
 

@@ -5,7 +5,7 @@
 [![CI](https://github.com/FabioGentili99/envforge/actions/workflows/ci.yml/badge.svg)](https://github.com/FabioGentili99/envforge/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Status: early development.** The design is documented, and the implementation is starting. See the [roadmap](docs/roadmap.md).
+> **Status: early development.** Single-host environments work (Phase 1 complete); observability, chaos testing and Raspberry Pi hosts are next. See the [roadmap](docs/roadmap.md).
 
 envforge turns a single YAML file into a running distributed system: N containerized nodes with their own
 resources, software and code, on a shared network with DNS, plus metrics, centralized logs, alerts and failure injection.
@@ -64,6 +64,8 @@ go build -o bin/envforge ./cmd/envforge
 ./bin/envforge exec   -f examples/hello-deps/envforge.yaml db psql -U postgres
 ./bin/envforge status -f examples/hello-deps/envforge.yaml
 ./bin/envforge down   -f examples/hello-deps/envforge.yaml
+./bin/envforge list                                            # all environments
+./bin/envforge doctor                                          # check setup, find leftovers
 ```
 
 ## Documentation

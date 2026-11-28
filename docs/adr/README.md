@@ -31,3 +31,4 @@ ADRs are never deleted. Superseded ones are marked as such.
 | [0024](0024-catalog-template-format.md) | Catalog template format and merge rules | Accepted |
 | [0025](0025-builds-via-docker-buildx.md) | Build node images with `docker buildx` | Accepted |
 | [0026](0026-hand-written-json-schema.md) | Hand-written JSON Schema, kept in sync by tests | Accepted |
+| [0027](0027-state-history-and-doctor.md) | State database, history and `envforge doctor` | Accepted |

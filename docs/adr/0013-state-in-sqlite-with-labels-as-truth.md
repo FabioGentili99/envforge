@@ -14,3 +14,5 @@ SQLite (`~/.envforge/state.db`, via the pure-Go `modernc.org/sqlite`) holds meta
 ## Consequences
 
 State can always be rebuilt. No CGO, so cross-compilation stays trivial.
+
+Detailed in [0027](0027-state-history-and-doctor.md).

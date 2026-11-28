@@ -40,6 +40,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - JSON Schema for `envforge.yaml` (`schema/envforge.schema.json`) with descriptions, examples and
   cross-field rules; `envforge schema` prints it; examples carry a `yaml-language-server` modeline (ADR-0026).
 - Tests keep the schema in sync with the Go spec types and validate every example against it.
+- State database (`~/.envforge/state.db`, pure-Go SQLite, versioned migrations): last status, spec
+  hash, declared nodes and an event history, recorded by `up`/`down` on a best-effort basis (ADR-0027).
+- `envforge list` (alias `ls`): every environment with live status, running/declared nodes, kept
+  volumes and whether its spec changed since `up`.
+- `envforge history`: past up/down operations with durations and errors.
+- `envforge doctor [--fix [--volumes] [--images]]`: checks Docker and buildx, detects untracked,
+  leftover, degraded and stale environments, orphan networks, kept volumes and built images.
+- `internal/dockertest`: shared in-memory Docker fake for unit tests.
 
 ### Changed
 - The aspirational ETL spec moved from `examples/etl-pipeline` to `docs/vision/etl-pipeline.yaml`;

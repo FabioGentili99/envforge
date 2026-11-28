@@ -30,3 +30,8 @@ func ForNode(env, node string) map[string]string {
 func EnvFilter(env string) client.Filters {
 	return make(client.Filters).Add("label", Managed+"=true", Env+"="+env)
 }
+
+// ManagedFilter returns a Docker filter matching every resource created by envforge.
+func ManagedFilter() client.Filters {
+	return make(client.Filters).Add("label", Managed+"=true")
+}

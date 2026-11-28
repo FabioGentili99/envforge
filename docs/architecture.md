@@ -104,7 +104,9 @@ Primary goal: **learning**. Clear, understandable internals matter more than cov
 | **Spec** | `internal/spec` | YAML model, `${VAR}` interpolation from `.env`, JSON Schema validation, semantic checks (references, cycles, port clashes, per-host resource budget) |
 | **Planner** | `internal/planner` | Turns a spec into an ordered action plan (build → network → volumes → nodes in topological order → monitoring registration). `envforge plan` prints it |
 | **Executor** | `internal/executor` | Runs the plan: parallel where possible, sequential along dependencies, waits for health checks, rolls back on failure |
-| **State** | `internal/state` | SQLite at `~/.envforge/state.db`. Docker labels are the ground truth, so state can always be rebuilt from them |
+| **State** | `internal/state` | SQLite at `~/.envforge/state.db` (`ENVFORGE_HOME`): last status, spec hash, declared nodes and an event history. Docker labels are the ground truth ([ADR-0027](adr/0027-state-history-and-doctor.md)) |
+| **Doctor** | `internal/doctor` | Checks Docker/buildx and reconciles recorded state with live resources; `--fix` repairs safely |
+| **Docker fake** | `internal/dockertest` | In-memory implementation of the Docker API subset, shared by unit tests |
 | **Host manager** | `internal/host` | Registry of hosts. One Docker client per host (local socket or `ssh://`). Host bootstrap (monitoring agents) |
 | **Image builder** | `internal/build` | Builds `build:` nodes with `docker buildx` from public git repos or local folders; BuildKit fetches git contexts itself ([ADR-0025](adr/0025-builds-via-docker-buildx.md)). Phase 4 adds target architectures and pushing to the local registry |
 | **Catalog** | `internal/catalog` + `catalog/` | Loads service templates (built-in + `~/.envforge/catalog`) and expands `service:` nodes into image nodes ([ADR-0024](adr/0024-catalog-template-format.md)). Exporters and dashboards come in Phase 2 |

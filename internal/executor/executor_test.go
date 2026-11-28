@@ -3,11 +3,9 @@ package executor
 import (
 	"bytes"
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -16,175 +14,14 @@ import (
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
-	dnetwork "github.com/moby/moby/api/types/network"
-	"github.com/moby/moby/api/types/volume"
-	"github.com/moby/moby/client"
 
 	"github.com/FabioGentili99/envforge/internal/build"
-	"github.com/FabioGentili99/envforge/internal/host"
+	"github.com/FabioGentili99/envforge/internal/dockertest"
 	"github.com/FabioGentili99/envforge/internal/labels"
 	"github.com/FabioGentili99/envforge/internal/spec"
 )
 
-// fakeDocker is an in-memory stand-in for the Docker daemon. It is safe for
-// concurrent use, because the executor starts nodes from several goroutines.
-// Methods envforge doesn't use panic through the embedded nil interface.
-type fakeDocker struct {
-	host.Docker
-
-	mu         sync.Mutex
-	networks   []dnetwork.Summary
-	containers []container.Summary
-	created    map[string]client.ContainerCreateOptions // by container name
-	events     []string                                 // "start:<name>", "ready:<name>"
-
-	// Behaviour knobs, keyed by container name.
-	failStart map[string]bool
-	exitCode  map[string]int                      // container exits right after start
-	health    map[string][]container.HealthStatus // successive statuses; the last one repeats
-	logs      map[string]string                   // stdout content
-	volumes   map[string]map[string]string        // name -> labels
-}
-
-func newFake() *fakeDocker {
-	return &fakeDocker{
-		created:   map[string]client.ContainerCreateOptions{},
-		failStart: map[string]bool{},
-		exitCode:  map[string]int{},
-		health:    map[string][]container.HealthStatus{},
-		logs:      map[string]string{},
-		volumes:   map[string]map[string]string{},
-	}
-}
-
-func (f *fakeDocker) ImageInspect(context.Context, string, ...client.ImageInspectOption) (client.ImageInspectResult, error) {
-	return client.ImageInspectResult{}, nil // every image is "already present"
-}
-
-func (f *fakeDocker) NetworkCreate(_ context.Context, name string, o client.NetworkCreateOptions) (client.NetworkCreateResult, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	n := dnetwork.Summary{}
-	n.ID, n.Name, n.Labels = "net-"+name, name, o.Labels
-	f.networks = append(f.networks, n)
-	return client.NetworkCreateResult{ID: n.ID}, nil
-}
-
-func (f *fakeDocker) NetworkList(_ context.Context, o client.NetworkListOptions) (client.NetworkListResult, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var out []dnetwork.Summary
-	for _, n := range f.networks {
-		if matches(n.Labels, o.Filters) {
-			out = append(out, n)
-		}
-	}
-	return client.NetworkListResult{Items: out}, nil
-}
-
-func (f *fakeDocker) NetworkRemove(_ context.Context, id string, _ client.NetworkRemoveOptions) (client.NetworkRemoveResult, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.networks = slices.DeleteFunc(f.networks, func(n dnetwork.Summary) bool { return n.ID == id })
-	return client.NetworkRemoveResult{}, nil
-}
-
-func (f *fakeDocker) ContainerCreate(_ context.Context, o client.ContainerCreateOptions) (client.ContainerCreateResult, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.created[o.Name] = o
-	f.containers = append(f.containers, container.Summary{
-		ID: o.Name, Names: []string{"/" + o.Name}, Image: o.Config.Image,
-		Labels: o.Config.Labels, State: container.StateCreated,
-	})
-	return client.ContainerCreateResult{ID: o.Name}, nil
-}
-
-func (f *fakeDocker) ContainerStart(_ context.Context, id string, _ client.ContainerStartOptions) (client.ContainerStartResult, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.failStart[id] {
-		return client.ContainerStartResult{}, errors.New("boom")
-	}
-	f.events = append(f.events, "start:"+id)
-	for i := range f.containers {
-		if f.containers[i].ID == id {
-			f.containers[i].State = container.StateRunning
-		}
-	}
-	return client.ContainerStartResult{}, nil
-}
-
-func (f *fakeDocker) ContainerInspect(_ context.Context, id string, _ client.ContainerInspectOptions) (client.ContainerInspectResult, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	st := &container.State{Running: true}
-	if code, ok := f.exitCode[id]; ok {
-		st = &container.State{ExitCode: code}
-	} else if seq := f.health[id]; len(seq) > 0 {
-		st.Health = &container.Health{Status: seq[0]}
-		if seq[0] == container.Unhealthy {
-			st.Health.Log = []*container.HealthcheckResult{{ExitCode: 1, Output: "connection refused\n"}}
-		}
-		if len(seq) > 1 {
-			f.health[id] = seq[1:]
-		}
-	}
-	if st.Running && (st.Health == nil || st.Health.Status == container.Healthy) {
-		f.events = append(f.events, "ready:"+id)
-	}
-	return client.ContainerInspectResult{Container: container.InspectResponse{ID: id, State: st}}, nil
-}
-
-func (f *fakeDocker) ContainerList(_ context.Context, o client.ContainerListOptions) (client.ContainerListResult, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var out []container.Summary
-	for _, c := range f.containers {
-		if matches(c.Labels, o.Filters) {
-			out = append(out, c)
-		}
-	}
-	return client.ContainerListResult{Items: out}, nil
-}
-
-func (f *fakeDocker) ContainerRemove(_ context.Context, id string, _ client.ContainerRemoveOptions) (client.ContainerRemoveResult, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.containers = slices.DeleteFunc(f.containers, func(c container.Summary) bool { return c.ID == id })
-	return client.ContainerRemoveResult{}, nil
-}
-
-func (f *fakeDocker) ContainerLogs(_ context.Context, id string, _ client.ContainerLogsOptions) (client.ContainerLogsResult, error) {
-	return io.NopCloser(bytes.NewReader(multiplex(f.logs[id]))), nil
-}
-
-// multiplex encodes s as a Docker stdout frame: 8-byte header + payload.
-func multiplex(s string) []byte {
-	hdr := make([]byte, 8)
-	hdr[0] = 1 // stdout
-	binary.BigEndian.PutUint32(hdr[4:], uint32(len(s)))
-	return append(hdr, s...)
-}
-
-// matches implements Docker's "label=key=value" filter semantics (all must match).
-func matches(l map[string]string, f client.Filters) bool {
-	for kv := range f["label"] {
-		k, v, _ := strings.Cut(kv, "=")
-		if l[k] != v {
-			return false
-		}
-	}
-	return true
-}
-
-func (f *fakeDocker) eventIndex(e string) int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return slices.Index(f.events, e)
-}
-
-func newExecutor(f *fakeDocker) *Executor {
+func newExecutor(f *dockertest.Fake) *Executor {
 	return &Executor{Docker: f, Out: &bytes.Buffer{}, PollInterval: time.Millisecond}
 }
 
@@ -218,33 +55,33 @@ nodes:
 `
 
 func TestUpStartsInDependencyOrder(t *testing.T) {
-	f := newFake()
-	f.health["demo-db"] = []container.HealthStatus{container.Starting, container.Starting, container.Healthy}
+	f := dockertest.New()
+	f.Health["demo-db"] = []container.HealthStatus{container.Starting, container.Starting, container.Healthy}
 	if err := newExecutor(f).Up(context.Background(), mustParse(t, demoSpec)); err != nil {
 		t.Fatalf("Up: %v", err)
 	}
 
 	// Every node must start only after all of its dependencies were ready.
 	for node, deps := range map[string][]string{"app": {"api", "cache"}, "api": {"db"}} {
-		start := f.eventIndex("start:demo-" + node)
+		start := f.EventIndex("start:demo-" + node)
 		for _, d := range deps {
-			if ready := f.eventIndex("ready:demo-" + d); ready < 0 || ready > start {
-				t.Errorf("%s started (event %d) before %s was ready (event %d); events: %v", node, start, d, ready, f.events)
+			if ready := f.EventIndex("ready:demo-" + d); ready < 0 || ready > start {
+				t.Errorf("%s started (event %d) before %s was ready (event %d); events: %v", node, start, d, ready, f.Events)
 			}
 		}
 	}
-	if len(f.networks) != 1 || f.networks[0].Name != "envforge-demo" {
-		t.Errorf("networks = %+v, want one named envforge-demo", f.networks)
+	if len(f.Networks) != 1 || f.Networks[0].Name != "envforge-demo" {
+		t.Errorf("networks = %+v, want one named envforge-demo", f.Networks)
 	}
 }
 
 func TestUpContainerConfig(t *testing.T) {
-	f := newFake()
+	f := dockertest.New()
 	if err := newExecutor(f).Up(context.Background(), mustParse(t, demoSpec)); err != nil {
 		t.Fatal(err)
 	}
 
-	db := f.created["demo-db"]
+	db := f.Created["demo-db"]
 	if got := db.NetworkingConfig.EndpointsConfig["envforge-demo"].Aliases; !slices.Equal(got, []string{"db"}) {
 		t.Errorf("db DNS aliases = %v, want [db]", got)
 	}
@@ -259,7 +96,7 @@ func TestUpContainerConfig(t *testing.T) {
 		t.Errorf("db healthcheck = %+v", hc)
 	}
 
-	api := f.created["demo-api"]
+	api := f.Created["demo-api"]
 	if got := api.Config.Env; !slices.Equal(got, []string{"A=1", "B=2"}) {
 		t.Errorf("api env = %v, want sorted [A=1 B=2]", got)
 	}
@@ -280,7 +117,7 @@ func TestUpContainerConfig(t *testing.T) {
 			t.Errorf("unexpected port %s", port)
 		}
 	}
-	if f.created["demo-cache"].Config.Healthcheck != nil {
+	if f.Created["demo-cache"].Config.Healthcheck != nil {
 		t.Error("cache has no healthcheck in the spec: the image's own must be kept (nil)")
 	}
 }
@@ -288,22 +125,22 @@ func TestUpContainerConfig(t *testing.T) {
 func TestUpFailures(t *testing.T) {
 	tests := []struct {
 		name    string
-		setup   func(*fakeDocker)
+		setup   func(*dockertest.Fake)
 		timeout time.Duration
 		wantErr string
 	}{
-		{"start error", func(f *fakeDocker) { f.failStart["demo-cache"] = true }, 0, "start node cache"},
-		{"unhealthy", func(f *fakeDocker) {
-			f.health["demo-db"] = []container.HealthStatus{container.Starting, container.Unhealthy}
+		{"start error", func(f *dockertest.Fake) { f.FailStart["demo-cache"] = true }, 0, "start node cache"},
+		{"unhealthy", func(f *dockertest.Fake) {
+			f.Health["demo-db"] = []container.HealthStatus{container.Starting, container.Unhealthy}
 		}, 0, "node db is unhealthy: last check exited 1: connection refused"},
-		{"exits", func(f *fakeDocker) { f.exitCode["demo-api"] = 3 }, 0, "node api exited with code 3"},
-		{"timeout", func(f *fakeDocker) {
-			f.health["demo-db"] = []container.HealthStatus{container.Starting}
+		{"exits", func(f *dockertest.Fake) { f.ExitCode["demo-api"] = 3 }, 0, "node api exited with code 3"},
+		{"timeout", func(f *dockertest.Fake) {
+			f.Health["demo-db"] = []container.HealthStatus{container.Starting}
 		}, 50 * time.Millisecond, "not ready within 50ms"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := newFake()
+			f := dockertest.New()
 			tt.setup(f)
 			ex := newExecutor(f)
 			ex.StartTimeout = tt.timeout
@@ -311,18 +148,18 @@ func TestUpFailures(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("Up error = %v, want %q", err, tt.wantErr)
 			}
-			if len(f.containers) != 0 || len(f.networks) != 0 {
-				t.Errorf("after rollback: %d containers, %d networks; want none", len(f.containers), len(f.networks))
+			if len(f.Containers) != 0 || len(f.Networks) != 0 {
+				t.Errorf("after rollback: %d containers, %d networks; want none", len(f.Containers), len(f.Networks))
 			}
-			if start := f.eventIndex("start:demo-app"); start >= 0 {
-				t.Errorf("app must never start when a dependency failed; events: %v", f.events)
+			if start := f.EventIndex("start:demo-app"); start >= 0 {
+				t.Errorf("app must never start when a dependency failed; events: %v", f.Events)
 			}
 		})
 	}
 }
 
 func TestUpRefusesExistingEnvironment(t *testing.T) {
-	f := newFake()
+	f := dockertest.New()
 	ex := newExecutor(f)
 	if err := ex.Up(context.Background(), mustParse(t, demoSpec)); err != nil {
 		t.Fatal(err)
@@ -333,20 +170,20 @@ func TestUpRefusesExistingEnvironment(t *testing.T) {
 }
 
 func TestUpKeepOnFailure(t *testing.T) {
-	f := newFake()
-	f.failStart["demo-cache"] = true
+	f := dockertest.New()
+	f.FailStart["demo-cache"] = true
 	ex := newExecutor(f)
 	ex.KeepOnFailure = true
 	if err := ex.Up(context.Background(), mustParse(t, demoSpec)); err == nil {
 		t.Fatal("expected error")
 	}
-	if len(f.containers) != 4 {
-		t.Errorf("containers = %d, want 4 kept for debugging", len(f.containers))
+	if len(f.Containers) != 4 {
+		t.Errorf("containers = %d, want 4 kept for debugging", len(f.Containers))
 	}
 }
 
 func TestDownOnlyTouchesItsEnvironment(t *testing.T) {
-	f := newFake()
+	f := dockertest.New()
 	ex := newExecutor(f)
 	other := mustParse(t, strings.Replace(demoSpec, "name: demo", "name: other", 1))
 	// Different host ports would be needed on a real host; the fake doesn't care.
@@ -358,8 +195,8 @@ func TestDownOnlyTouchesItsEnvironment(t *testing.T) {
 	if err := ex.Down(context.Background(), "demo", DownOptions{}); err != nil {
 		t.Fatalf("Down: %v", err)
 	}
-	if st, _ := ex.Status(context.Background(), "other"); len(st) != 4 || len(f.networks) != 1 {
-		t.Errorf("other env damaged: %d nodes, %d networks", len(st), len(f.networks))
+	if st, _ := ex.Status(context.Background(), "other"); len(st) != 4 || len(f.Networks) != 1 {
+		t.Errorf("other env damaged: %d nodes, %d networks", len(st), len(f.Networks))
 	}
 	if st, _ := ex.Status(context.Background(), "demo"); len(st) != 0 {
 		t.Errorf("demo still has %d nodes", len(st))
@@ -385,13 +222,13 @@ func TestHealthFromSummary(t *testing.T) {
 }
 
 func TestLogs(t *testing.T) {
-	f := newFake()
+	f := dockertest.New()
 	ex := newExecutor(f)
 	if err := ex.Up(context.Background(), mustParse(t, demoSpec)); err != nil {
 		t.Fatal(err)
 	}
-	f.logs["demo-db"] = "ready to accept connections\nlast line without newline"
-	f.logs["demo-api"] = "listening on :80\n"
+	f.Logs["demo-db"] = "ready to accept connections\nlast line without newline"
+	f.Logs["demo-api"] = "listening on :80\n"
 
 	var buf bytes.Buffer
 	if err := ex.Logs(context.Background(), "demo", LogsOptions{Nodes: []string{"db", "api"}}, &buf); err != nil {
@@ -418,41 +255,6 @@ func TestLogs(t *testing.T) {
 	}
 }
 
-func (f *fakeDocker) VolumeCreate(_ context.Context, o client.VolumeCreateOptions) (client.VolumeCreateResult, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.volumes[o.Name] = o.Labels
-	return client.VolumeCreateResult{}, nil
-}
-
-func (f *fakeDocker) VolumeList(_ context.Context, o client.VolumeListOptions) (client.VolumeListResult, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var res client.VolumeListResult
-	for name, l := range f.volumes {
-		if matches(l, o.Filters) {
-			v := volume.Volume{Name: name, Labels: l}
-			res.Items = append(res.Items, v)
-		}
-	}
-	return res, nil
-}
-
-func (f *fakeDocker) VolumeRemove(_ context.Context, name string, _ client.VolumeRemoveOptions) (client.VolumeRemoveResult, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	delete(f.volumes, name)
-	return client.VolumeRemoveResult{}, nil
-}
-
-func (f *fakeDocker) volumeNames() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	names := slices.Collect(maps.Keys(f.volumes))
-	slices.Sort(names)
-	return names
-}
-
 const volumeSpec = `
 apiVersion: envforge/v1
 name: vol
@@ -466,17 +268,17 @@ nodes:
 `
 
 func TestVolumesLifecycle(t *testing.T) {
-	f := newFake()
+	f := dockertest.New()
 	ex := newExecutor(f)
 	ctx := context.Background()
 	if err := ex.Up(ctx, mustParse(t, volumeSpec)); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.volumeNames(); !slices.Equal(got, []string{"vol-archive", "vol-pgdata"}) {
+	if got := f.VolumeNames(); !slices.Equal(got, []string{"vol-archive", "vol-pgdata"}) {
 		t.Fatalf("volumes = %v, want [vol-archive vol-pgdata] (shared volume created once)", got)
 	}
 
-	m := f.created["vol-db"].HostConfig.Mounts
+	m := f.Created["vol-db"].HostConfig.Mounts
 	if len(m) != 2 || m[0].Type != mount.TypeVolume || m[0].Source != "vol-pgdata" ||
 		m[1].Type != mount.TypeBind || m[1].Source != "/srv/init" || !m[1].ReadOnly {
 		t.Errorf("db mounts = %+v", m)
@@ -485,7 +287,7 @@ func TestVolumesLifecycle(t *testing.T) {
 	if err := ex.Down(ctx, "vol", DownOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.volumeNames(); len(got) != 2 {
+	if got := f.VolumeNames(); len(got) != 2 {
 		t.Errorf("plain down must keep volumes, got %v", got)
 	}
 	if err := ex.Up(ctx, mustParse(t, volumeSpec)); err != nil { // reuses existing volumes
@@ -494,19 +296,19 @@ func TestVolumesLifecycle(t *testing.T) {
 	if err := ex.Down(ctx, "vol", DownOptions{RemoveVolumes: true}); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.volumeNames(); len(got) != 0 {
+	if got := f.VolumeNames(); len(got) != 0 {
 		t.Errorf("down --volumes must delete volumes, got %v", got)
 	}
 }
 
 func TestRollbackRemovesOnlyNewVolumes(t *testing.T) {
-	f := newFake()
-	f.volumes["vol-pgdata"] = labels.ForEnv("vol") // pre-existing, holds user data
-	f.failStart["vol-backup"] = true
+	f := dockertest.New()
+	f.Volumes["vol-pgdata"] = labels.ForEnv("vol") // pre-existing, holds user data
+	f.FailStart["vol-backup"] = true
 	if err := newExecutor(f).Up(context.Background(), mustParse(t, volumeSpec)); err == nil {
 		t.Fatal("expected error")
 	}
-	if got := f.volumeNames(); !slices.Equal(got, []string{"vol-pgdata"}) {
+	if got := f.VolumeNames(); !slices.Equal(got, []string{"vol-pgdata"}) {
 		t.Errorf("after rollback volumes = %v, want only the pre-existing vol-pgdata", got)
 	}
 }
@@ -549,7 +351,7 @@ nodes:
 `
 
 func TestUpBuildsImages(t *testing.T) {
-	f := newFake()
+	f := dockertest.New()
 	b := &fakeBuilder{}
 	ex := newExecutor(f)
 	ex.Builder = b
@@ -569,16 +371,16 @@ func TestUpBuildsImages(t *testing.T) {
 		git.Args["GO_VERSION"] != "1.27" || git.Labels[labels.Node] != "processor" {
 		t.Errorf("git build request = %+v", git)
 	}
-	if img := f.created["etl-processor"].Config.Image; img != "envforge/etl-processor:latest" {
+	if img := f.Created["etl-processor"].Config.Image; img != "envforge/etl-processor:latest" {
 		t.Errorf("processor runs %q, want the built image", img)
 	}
-	if img := f.created["etl-db"].Config.Image; img != "postgres:17-alpine" {
+	if img := f.Created["etl-db"].Config.Image; img != "postgres:17-alpine" {
 		t.Errorf("db runs %q", img)
 	}
 }
 
 func TestUpBuildFailureCreatesNothing(t *testing.T) {
-	f := newFake()
+	f := dockertest.New()
 	ex := newExecutor(f)
 	ex.Builder = &fakeBuilder{failTag: "envforge/etl-source:latest"}
 	err := ex.Up(context.Background(), mustParse(t, buildSpec))
@@ -592,7 +394,7 @@ func TestUpBuildFailureCreatesNothing(t *testing.T) {
 	if strings.Contains(msg, "#5 step") {
 		t.Errorf("error should include only the last %d lines of output", buildLogTailLines)
 	}
-	if len(f.created) != 0 || len(f.networks) != 0 {
-		t.Errorf("a failed build must not create anything: %d containers, %d networks", len(f.created), len(f.networks))
+	if len(f.Created) != 0 || len(f.Networks) != 0 {
+		t.Errorf("a failed build must not create anything: %d containers, %d networks", len(f.Created), len(f.Networks))
 	}
 }
