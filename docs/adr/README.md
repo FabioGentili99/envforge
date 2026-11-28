@@ -23,3 +23,6 @@ ADRs are never deleted. Superseded ones are marked as such.
 | [0016](0016-raspberry-pi-3b-constraints.md) | Raspberry Pi 3B constraints | Accepted |
 | [0017](0017-project-name-license-and-layout.md) | Name, license and repository layout | Accepted |
 | [0018](0018-embed-assets-in-single-binary.md) | Embed assets in a single binary | Accepted |
+| [0019](0019-camelcase-spec-fields.md) | camelCase field names in envforge.yaml | Accepted |
+| [0020](0020-exec-delegates-to-docker-cli.md) | `exec` delegates to the docker CLI | Accepted |
+| [0021](0021-readiness-and-dependency-scheduling.md) | Readiness semantics and dependency scheduling | Accepted |

@@ -21,7 +21,7 @@ nodes:
     resources: { cpus: 0.5, memory: 256Mi }
     env:
       KAFKA_BOOTSTRAP: kafka:9092
-    depends_on: [kafka]
+    dependsOn: [kafka]
 
   - name: source-sensors
     host: pi-1
@@ -30,7 +30,7 @@ nodes:
     resources: { cpus: 1, memory: 128Mi }
     env:
       KAFKA_BOOTSTRAP: kafka:9092
-    depends_on: [kafka]
+    dependsOn: [kafka]
 
   - name: kafka
     service: kafka
@@ -42,7 +42,7 @@ nodes:
     build:
       git: https://github.com/<user>/stream-processor
     resources: { cpus: 2, memory: 1Gi }
-    depends_on: [kafka, warehouse]
+    dependsOn: [kafka, warehouse]
 
   - name: warehouse
     service: postgres

@@ -1,5 +1,7 @@
 package spec
 
+import "time"
+
 // APIVersion is the only spec version understood by this release.
 const APIVersion = "envforge/v1"
 
@@ -7,10 +9,7 @@ const APIVersion = "envforge/v1"
 const DefaultFile = "envforge.yaml"
 
 // Spec is the root of an envforge.yaml file.
-//
-// Phase 0 supports only the fields below. The remaining fields from
-// docs/architecture.md (hosts, build, service, depends_on, ports, ...) are
-// added in Phase 1.
+// Field names are camelCase, like apiVersion (ADR-0019).
 type Spec struct {
 	APIVersion string `yaml:"apiVersion"`
 	Name       string `yaml:"name"`
@@ -29,6 +28,14 @@ type Node struct {
 	Env map[string]string `yaml:"env"`
 	// Resources limits CPU and memory.
 	Resources Resources `yaml:"resources"`
+	// DependsOn lists nodes that must be ready before this one starts.
+	DependsOn []string `yaml:"dependsOn"`
+	// Ports publishes container ports on the host: "8080", "8080:80",
+	// "127.0.0.1:8080:80", optionally suffixed with "/udp".
+	Ports []string `yaml:"ports"`
+	// Healthcheck defines when the node counts as ready. Without it, a node is
+	// ready as soon as it is running (or healthy, if its image has a HEALTHCHECK).
+	Healthcheck *Healthcheck `yaml:"healthcheck"`
 }
 
 // Resources are cgroup limits for a node. Zero values mean "unlimited".
@@ -37,4 +44,41 @@ type Resources struct {
 	CPUs float64 `yaml:"cpus"`
 	// Memory uses Kubernetes-style units, e.g. "256Mi", "1Gi", "512M".
 	Memory string `yaml:"memory"`
+}
+
+// Healthcheck is a command run periodically inside the node by Docker.
+// Exit code 0 means healthy.
+type Healthcheck struct {
+	// Cmd is run with /bin/sh -c, e.g. "pg_isready -h localhost".
+	Cmd string `yaml:"cmd"`
+	// Interval between checks (default 2s).
+	Interval time.Duration `yaml:"interval"`
+	// Timeout of a single check (default 5s).
+	Timeout time.Duration `yaml:"timeout"`
+	// Retries is the number of consecutive failures before the node is unhealthy (default 30).
+	Retries int `yaml:"retries"`
+	// StartPeriod is a grace period during which failures don't count (default 0).
+	StartPeriod time.Duration `yaml:"startPeriod"`
+}
+
+// Healthcheck defaults. They are faster than Docker's (30s interval), because
+// envforge waits on health before starting dependent nodes.
+const (
+	DefaultHealthInterval = 2 * time.Second
+	DefaultHealthTimeout  = 5 * time.Second
+	DefaultHealthRetries  = 30
+)
+
+// WithDefaults returns a copy of h with zero fields set to their defaults.
+func (h Healthcheck) WithDefaults() Healthcheck {
+	if h.Interval == 0 {
+		h.Interval = DefaultHealthInterval
+	}
+	if h.Timeout == 0 {
+		h.Timeout = DefaultHealthTimeout
+	}
+	if h.Retries == 0 {
+		h.Retries = DefaultHealthRetries
+	}
+	return h
 }

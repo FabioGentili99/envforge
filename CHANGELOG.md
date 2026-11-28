@@ -14,3 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Single-host executor: per-environment bridge network with DNS by node name, CPU/memory limits,
   `envforge.*` labels, image pull on demand, automatic rollback on failure (`--keep-on-failure` to disable).
 - `examples/hello-dns`.
+- Phase 1: `dependsOn` with dependency-driven parallel startup, `healthcheck` (Docker HEALTHCHECK with
+  fast defaults), fail-fast on exit/unhealthy, `up --timeout`, cycle detection with the cycle path.
+- `ports` (`8080`, `8080:80`, `127.0.0.1:8080:80`, `/udp`) with host-port conflict detection.
+- `envforge plan` (dependency waves), `envforge logs` (multi-node, `--follow`, `--tail`), `envforge exec`.
+- `status` shows health and published ports.
+- Images are pulled in parallel before anything is created.
+- ADRs 0019 (camelCase spec fields), 0020 (exec via docker CLI), 0021 (readiness and scheduling).
+- `examples/hello-deps`.

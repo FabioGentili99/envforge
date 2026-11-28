@@ -1,0 +1,111 @@
+package executor
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"net/netip"
+	"slices"
+	"strconv"
+
+	"github.com/moby/moby/api/types/container"
+	dnetwork "github.com/moby/moby/api/types/network"
+	"github.com/moby/moby/client"
+
+	"github.com/FabioGentili99/envforge/internal/labels"
+	"github.com/FabioGentili99/envforge/internal/network"
+	"github.com/FabioGentili99/envforge/internal/spec"
+)
+
+// createNode creates (but does not start) the container for a node.
+func (e *Executor) createNode(ctx context.Context, env, netID string, n spec.Node) (string, error) {
+	mem, err := spec.ParseMemory(n.Resources.Memory) // already validated
+	if err != nil {
+		return "", err
+	}
+	exposed, bindings, err := portConfig(n.Ports)
+	if err != nil {
+		return "", err
+	}
+
+	res, err := e.Docker.ContainerCreate(ctx, client.ContainerCreateOptions{
+		Name: ContainerName(env, n.Name),
+		Config: &container.Config{
+			Image:        n.Image,
+			Cmd:          n.Command,
+			Env:          envList(n.Env),
+			Hostname:     n.Name,
+			Labels:       labels.ForNode(env, n.Name),
+			ExposedPorts: exposed,
+			Healthcheck:  healthConfig(n.Healthcheck),
+		},
+		HostConfig: &container.HostConfig{
+			PortBindings: bindings,
+			Resources: container.Resources{
+				NanoCPUs: int64(n.Resources.CPUs * 1e9),
+				Memory:   mem,
+			},
+		},
+		NetworkingConfig: &dnetwork.NetworkingConfig{
+			EndpointsConfig: map[string]*dnetwork.EndpointSettings{
+				// The alias is what makes the node resolvable by name from other nodes.
+				network.Name(env): {NetworkID: netID, Aliases: []string{n.Name}},
+			},
+		},
+	})
+	if err != nil {
+		return "", fmt.Errorf("create node %s: %w", n.Name, err)
+	}
+	return res.ID, nil
+}
+
+// healthConfig translates the spec healthcheck into Docker's HEALTHCHECK.
+// nil keeps the image's own HEALTHCHECK, if any.
+func healthConfig(h *spec.Healthcheck) *container.HealthConfig {
+	if h == nil {
+		return nil
+	}
+	d := h.WithDefaults()
+	return &container.HealthConfig{
+		Test:        []string{"CMD-SHELL", d.Cmd},
+		Interval:    d.Interval,
+		Timeout:     d.Timeout,
+		Retries:     d.Retries,
+		StartPeriod: d.StartPeriod,
+	}
+}
+
+// portConfig translates spec ports into Docker's exposed ports and host bindings.
+func portConfig(ports []string) (dnetwork.PortSet, dnetwork.PortMap, error) {
+	if len(ports) == 0 {
+		return nil, nil, nil
+	}
+	exposed := dnetwork.PortSet{}
+	bindings := dnetwork.PortMap{}
+	for _, raw := range ports {
+		p, err := spec.ParsePort(raw) // already validated
+		if err != nil {
+			return nil, nil, err
+		}
+		port, err := dnetwork.ParsePort(fmt.Sprintf("%d/%s", p.ContainerPort, p.Protocol))
+		if err != nil {
+			return nil, nil, err
+		}
+		var ip netip.Addr
+		if p.HostIP != "" {
+			ip = netip.MustParseAddr(p.HostIP)
+		}
+		exposed[port] = struct{}{}
+		bindings[port] = append(bindings[port], dnetwork.PortBinding{HostIP: ip, HostPort: strconv.Itoa(int(p.HostPort))})
+	}
+	return exposed, bindings, nil
+}
+
+// envList converts a map to Docker's KEY=VALUE list, sorted for reproducibility.
+func envList(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		out = append(out, k+"="+m[k])
+	}
+	return out
+}

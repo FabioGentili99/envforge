@@ -16,8 +16,8 @@ It is built for **learning and experimenting**: data pipelines, microservices, w
 - **Declarative environments**: one `envforge.yaml` describes nodes, resources, software and networking
 - **Code from git, built as images**: multi-arch builds for amd64 and arm64 (Raspberry Pi)
 - **Service catalog**: Kafka, Postgres, Redis, Nginx, ... with health checks and dashboards included
-- **Dependency-aware startup**: `depends_on` + health checks
-- **Multi-host**: local machine + Raspberry Pis on the same flat network
+- **Dependency-aware startup**: `dependsOn` + health checks
+- **Multi-host**: local machine + Raspberry Pis, nodes reach each other by name across hosts
 - **Observability out of the box**: Prometheus, Grafana, Loki, Alertmanager, with history kept after teardown
 - **Chaos testing**: latency, packet loss, partitions, kill/pause nodes
 - **Snapshots and blueprints**, CLI + local Web UI
@@ -30,13 +30,13 @@ name: etl-lab
 nodes:
   - name: source-orders
     build: { git: https://github.com/<user>/order-generator }
-    depends_on: [kafka]
+    dependsOn: [kafka]
   - name: kafka
     service: kafka
     resources: { cpus: 2, memory: 2Gi }
   - name: processor
     build: { git: https://github.com/<user>/stream-processor }
-    depends_on: [kafka, warehouse]
+    dependsOn: [kafka, warehouse]
   - name: warehouse
     service: postgres
     ports: ["5432:5432"]
@@ -51,16 +51,18 @@ envforge down
 
 Full example: [`examples/etl-pipeline`](examples/etl-pipeline/envforge.yaml).
 
-## Try it (Phase 0)
+## Try it
 
 Requires Go and a running Docker daemon.
 
 ```sh
 go build -o bin/envforge ./cmd/envforge
-./bin/envforge up     -f examples/hello-dns/envforge.yaml
-docker logs -f hello-client      # "http://server reachable from client" every 3s
-./bin/envforge status -f examples/hello-dns/envforge.yaml
-./bin/envforge down   -f examples/hello-dns/envforge.yaml
+./bin/envforge plan   -f examples/hello-deps/envforge.yaml   # dependency waves
+./bin/envforge up     -f examples/hello-deps/envforge.yaml   # db first, app once db is healthy
+./bin/envforge logs   -f examples/hello-deps/envforge.yaml --follow
+./bin/envforge exec   -f examples/hello-deps/envforge.yaml db psql -U postgres
+./bin/envforge status -f examples/hello-deps/envforge.yaml
+./bin/envforge down   -f examples/hello-deps/envforge.yaml
 ```
 
 ## Documentation

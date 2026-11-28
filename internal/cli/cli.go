@@ -14,9 +14,10 @@ import (
 	"github.com/FabioGentili99/envforge/internal/version"
 )
 
-// options holds flags shared by all commands.
+// options holds flags shared by several commands.
 type options struct {
-	file string
+	file string // -f, path to the spec
+	env  string // --env, overrides the spec's name for commands that don't need the spec
 }
 
 // Run executes the CLI with the given arguments and returns the process exit code.
@@ -49,22 +50,38 @@ func newRootCmd() *cobra.Command {
 
 	root.AddCommand(
 		newValidateCmd(opts),
+		newPlanCmd(opts),
 		newUpCmd(opts),
 		newDownCmd(opts),
 		newStatusCmd(opts),
+		newLogsCmd(opts),
+		newExecCmd(opts),
 		newVersionCmd(),
 	)
 	return root
 }
 
-// envName resolves the environment name: the --env flag wins, otherwise the spec's name.
-func envName(opts *options, flag string) (string, error) {
-	if flag != "" {
-		return flag, nil
-	}
+func loadSpec(opts *options) (*spec.Spec, error) {
 	s, err := spec.Load(opts.file)
 	if err != nil {
-		return "", fmt.Errorf("%s: %w (or pass --env)", opts.file, err)
+		return nil, fmt.Errorf("%s: %w", opts.file, err)
+	}
+	return s, nil
+}
+
+// addEnvFlag adds --env to commands that act on a running environment.
+func addEnvFlag(cmd *cobra.Command, opts *options) {
+	cmd.Flags().StringVar(&opts.env, "env", "", "environment name (default: name from the spec file)")
+}
+
+// envName resolves the environment name: --env wins, otherwise the spec's name.
+func envName(opts *options) (string, error) {
+	if opts.env != "" {
+		return opts.env, nil
+	}
+	s, err := loadSpec(opts)
+	if err != nil {
+		return "", fmt.Errorf("%w (or pass --env)", err)
 	}
 	return s.Name, nil
 }

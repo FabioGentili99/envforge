@@ -138,7 +138,7 @@ Every Docker resource gets these labels:
 2. **Plan**: refuse if the environment already exists (environments are immutable).
 3. **Build**: clone repos and build images in parallel for the architectures of the target hosts; push to the local registry.
 4. **Network**: create the shared network and volumes.
-5. **Start nodes** in topological order of `depends_on`; wait for each node's health check before starting its dependents.
+5. **Start nodes** in topological order of `dependsOn`; wait for each node's health check before starting its dependents.
 6. **Register monitoring**: write `file_sd` targets and attach the catalog exporters.
 7. **Report**: node table, endpoints/ports, Grafana dashboard link.
 

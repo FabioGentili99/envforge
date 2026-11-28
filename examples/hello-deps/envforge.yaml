@@ -1,0 +1,39 @@
+# Dependencies and health checks: "app" waits until "db" is healthy.
+# Nodes are declared in the "wrong" order on purpose: start order comes from dependsOn.
+#
+#   envforge plan   -f examples/hello-deps/envforge.yaml
+#   envforge up     -f examples/hello-deps/envforge.yaml
+#   envforge status -f examples/hello-deps/envforge.yaml
+#   envforge logs   -f examples/hello-deps/envforge.yaml --follow
+#   envforge exec   -f examples/hello-deps/envforge.yaml db psql -U postgres
+#   envforge down   -f examples/hello-deps/envforge.yaml
+apiVersion: envforge/v1
+name: deps
+
+nodes:
+  - name: app
+    image: postgres:17-alpine          # reused for its psql client
+    dependsOn: [db]
+    env:
+      PGPASSWORD: secret
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          psql -h db -U postgres -tAc "select 'connected to ' || version()" | cut -c1-60
+          sleep 5
+        done
+    resources: { cpus: 0.25, memory: 64Mi }
+
+  - name: db
+    image: postgres:17-alpine
+    env:
+      POSTGRES_PASSWORD: secret
+    ports: ["15432:5432"]              # reachable from the host at localhost:15432
+    healthcheck:
+      # Check over TCP (-h localhost): during first-time init Postgres runs a
+      # temporary server on the Unix socket only, which would look "ready" too early.
+      cmd: pg_isready -U postgres -h localhost
+      interval: 1s
+    resources: { cpus: 1, memory: 256Mi }
