@@ -18,7 +18,7 @@
 - [x] `logs` (multi-node, prefixed, `--follow`, `--tail`) and `exec` ([ADR-0020](adr/0020-exec-delegates-to-docker-cli.md))
 - [x] `${VAR}` interpolation from `.env` ([ADR-0022](adr/0022-variable-interpolation.md)), named volumes + bind mounts, `down --volumes` ([ADR-0023](adr/0023-volume-lifecycle.md))
 - [x] Catalog format + postgres, kafka, redis, nginx; `catalog list|show`; user templates in `~/.envforge/catalog` ([ADR-0024](adr/0024-catalog-template-format.md))
-- [ ] Build nodes from public git repos
+- [x] Build nodes from public git repos or local folders, `envforge build` ([ADR-0025](adr/0025-builds-via-docker-buildx.md))
 - [ ] JSON Schema for editors
 - [ ] SQLite state + `doctor`
 

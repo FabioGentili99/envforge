@@ -106,7 +106,7 @@ Primary goal: **learning**. Clear, understandable internals matter more than cov
 | **Executor** | `internal/executor` | Runs the plan: parallel where possible, sequential along dependencies, waits for health checks, rolls back on failure |
 | **State** | `internal/state` | SQLite at `~/.envforge/state.db`. Docker labels are the ground truth, so state can always be rebuilt from them |
 | **Host manager** | `internal/host` | Registry of hosts. One Docker client per host (local socket or `ssh://`). Host bootstrap (monitoring agents) |
-| **Image builder** | `internal/build` | Clones git repos, builds with `docker buildx` for the target architectures, pushes to the local registry |
+| **Image builder** | `internal/build` | Builds `build:` nodes with `docker buildx` from public git repos or local folders; BuildKit fetches git contexts itself ([ADR-0025](adr/0025-builds-via-docker-buildx.md)). Phase 4 adds target architectures and pushing to the local registry |
 | **Catalog** | `internal/catalog` + `catalog/` | Loads service templates (built-in + `~/.envforge/catalog`) and expands `service:` nodes into image nodes ([ADR-0024](adr/0024-catalog-template-format.md)). Exporters and dashboards come in Phase 2 |
 | **Network manager** | `internal/network` | Shared network, DNS names, published ports |
 | **Chaos engine** | `internal/chaos` | Fault injection through sidecar containers |
@@ -123,7 +123,7 @@ There are three ways to define a node:
 
 | Key | Meaning |
 |---|---|
-| `build:` | Public git repo + Dockerfile, built as an image |
+| `build:` | `git` or `path`, plus optional `ref`, `dir`, `dockerfile`, `args`: a public git repo or a local folder with a Dockerfile, built as an image |
 | `service:` | Template from the [catalog](../catalog/README.md) (e.g. `kafka`, `postgres`), with optional `version` and `params`. Expanded to an `image:` node before planning |
 | `image:` | Either an image reference (`nginx:1.27`) or `{ base, packages, runtimes }`, from which envforge generates a Dockerfile |
 

@@ -6,15 +6,18 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"github.com/FabioGentili99/envforge/internal/build"
 	"github.com/FabioGentili99/envforge/internal/executor"
 	"github.com/FabioGentili99/envforge/internal/host"
 	"github.com/FabioGentili99/envforge/internal/planner"
+	"github.com/FabioGentili99/envforge/internal/spec"
 	"github.com/FabioGentili99/envforge/internal/version"
 )
 
@@ -49,6 +52,44 @@ func newPlanCmd(opts *options) *cobra.Command {
 				return err
 			}
 			p.Render(cmd.OutOrStdout())
+			return nil
+		},
+	}
+}
+
+func newBuildCmd(opts *options) *cobra.Command {
+	return &cobra.Command{
+		Use:   "build [node...]",
+		Short: "Build the images of build nodes, showing the full build output",
+		Long: "Build the images of nodes that use 'build:' without starting anything.\n" +
+			"'up' builds too, but only shows the output when a build fails.",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := loadSpec(opts)
+			if err != nil {
+				return err
+			}
+			var targets []spec.Node
+			for _, n := range s.Nodes {
+				if n.Build != nil && (len(args) == 0 || slices.Contains(args, n.Name)) {
+					targets = append(targets, n)
+				}
+			}
+			for _, a := range args {
+				if !slices.ContainsFunc(targets, func(n spec.Node) bool { return n.Name == a }) {
+					return fmt.Errorf("%q is not a build node of environment %q", a, s.Name)
+				}
+			}
+			if len(targets) == 0 {
+				cmd.Println("No build nodes in this environment.")
+				return nil
+			}
+			for _, n := range targets {
+				cmd.Printf("==> Building %s from %s\n", n.Name, executor.BuildSource(s, n))
+				if err := (build.DockerCLI{}).Build(cmd.Context(), executor.BuildRequest(s, n), cmd.OutOrStdout()); err != nil {
+					return fmt.Errorf("build node %s: %w", n.Name, err)
+				}
+				cmd.Printf("==> ✓ %s\n\n", spec.BuiltImage(s.Name, n.Name))
+			}
 			return nil
 		},
 	}

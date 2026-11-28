@@ -32,3 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `envforge catalog list` and `envforge catalog show <service>`; user templates in `~/.envforge/catalog`.
 - `plan` shows the catalog service and version of each node.
 - `examples/catalog-tour`.
+- `build:` nodes built with `docker buildx` from public git repos (`git`, `ref`, `dir`) or local folders
+  (`path`), with `dockerfile` and build `args`; images tagged `envforge/<env>-<node>:latest` (ADR-0025).
+- Builds and pulls run in parallel before any resource is created; a failed build shows the tail of its output.
+- `envforge build [node...]` streams the full build output; `plan` lists pulls and builds.
+- `examples/build-demo`.

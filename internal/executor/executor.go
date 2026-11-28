@@ -12,6 +12,7 @@ import (
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 
+	"github.com/FabioGentili99/envforge/internal/build"
 	"github.com/FabioGentili99/envforge/internal/host"
 	"github.com/FabioGentili99/envforge/internal/labels"
 	"github.com/FabioGentili99/envforge/internal/network"
@@ -34,6 +35,8 @@ type Executor struct {
 	Docker host.Docker
 	// Out receives human-readable progress messages. May be nil.
 	Out io.Writer
+	// Builder builds images of build nodes (default: docker buildx).
+	Builder build.Builder
 	// KeepOnFailure skips the rollback when Up fails, for debugging.
 	KeepOnFailure bool
 	// StartTimeout bounds the time for all nodes to become ready.
@@ -49,7 +52,7 @@ func ContainerName(env, node string) string { return env + "-" + node }
 
 // Up creates the environment:
 //
-//  1. make all images available (parallel pulls), before creating anything,
+//  1. make all images available (parallel pulls and builds), before creating anything,
 //  2. create the network,
 //  3. create all containers,
 //  4. start each node as soon as its dependencies are ready.
@@ -65,7 +68,7 @@ func (e *Executor) Up(ctx context.Context, s *spec.Spec) (err error) {
 	}
 	e.logf("Creating environment %q\n", s.Name)
 
-	if err := e.pullImages(ctx, s); err != nil {
+	if err := e.prepareImages(ctx, s); err != nil {
 		return err
 	}
 

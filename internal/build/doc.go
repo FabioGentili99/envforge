@@ -1,2 +1,3 @@
-// Package build clones git repositories and builds multi-arch images with docker buildx, pushing them to the local registry.
+// Package build builds node images with docker buildx, from public git
+// repositories or local folders (ADR-0025).
 package build

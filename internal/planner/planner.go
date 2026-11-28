@@ -14,7 +14,8 @@ import (
 // Plan describes what `envforge up` will do, in order.
 type Plan struct {
 	Env     string
-	Images  []string   // unique images to make available, sorted
+	Images  []string   // unique images to pull if missing, sorted
+	Builds  []string   // "node ← source" for build nodes, in declaration order
 	Network string     // network to create
 	Volumes []string   // named volumes (created if missing), sorted
 	Waves   [][]string // node names grouped by dependency level
@@ -30,7 +31,10 @@ func New(s *spec.Spec) (*Plan, error) {
 	p := &Plan{Env: s.Name, Network: network.Name(s.Name), Waves: waves, nodes: map[string]spec.Node{}}
 	for _, n := range s.Nodes {
 		p.nodes[n.Name] = n
-		if !slices.Contains(p.Images, n.Image) {
+		switch {
+		case n.Build != nil:
+			p.Builds = append(p.Builds, fmt.Sprintf("%s ← %s", n.Name, executor.BuildSource(s, n)))
+		case !slices.Contains(p.Images, n.Image):
 			p.Images = append(p.Images, n.Image)
 		}
 		mounts, err := s.Mounts(n)
@@ -51,9 +55,12 @@ func New(s *spec.Spec) (*Plan, error) {
 // Render prints the plan in a human-readable form.
 func (p *Plan) Render(w io.Writer) {
 	fmt.Fprintf(w, "Plan for environment %q:\n\n", p.Env)
-	fmt.Fprintf(w, "  1. Make images available (pulled in parallel if missing):\n")
+	fmt.Fprintf(w, "  1. Make images available, in parallel:\n")
 	for _, img := range p.Images {
-		fmt.Fprintf(w, "       - %s\n", img)
+		fmt.Fprintf(w, "       - pull %s (if missing)\n", img)
+	}
+	for _, b := range p.Builds {
+		fmt.Fprintf(w, "       - build %s\n", b)
 	}
 	fmt.Fprintf(w, "  2. Create network %s\n", p.Network)
 	if len(p.Volumes) > 0 {

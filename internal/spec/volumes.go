@@ -84,11 +84,20 @@ func (s *Spec) Mounts(n Node) ([]VolumeMount, error) {
 	return out, nil
 }
 
-// checkBindSources reports bind mounts whose host path doesn't exist.
-// Docker would fail later with a less helpful message.
-func (s *Spec) checkBindSources() error {
+// checkLocalPaths reports bind mounts and local build contexts whose host
+// path doesn't exist. Docker would fail later with a less helpful message.
+func (s *Spec) checkLocalPaths() error {
 	var missing []string
 	for _, n := range s.Nodes {
+		if b := n.Build; b != nil && b.Path != "" {
+			ctx := s.ContextDir(b)
+			dockerfile := filepath.Join(ctx, filepath.FromSlash(cmpOr(b.Dockerfile, "Dockerfile")))
+			if _, err := os.Stat(ctx); err != nil {
+				missing = append(missing, fmt.Sprintf("node %s: build context %s does not exist", n.Name, ctx))
+			} else if _, err := os.Stat(dockerfile); err != nil {
+				missing = append(missing, fmt.Sprintf("node %s: %s does not exist", n.Name, dockerfile))
+			}
+		}
 		mounts, err := s.Mounts(n)
 		if err != nil {
 			return err // already reported by Validate
@@ -106,6 +115,13 @@ func (s *Spec) checkBindSources() error {
 		return fmt.Errorf("%s", strings.Join(missing, "\n"))
 	}
 	return nil
+}
+
+func cmpOr(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
 }
 
 func hasDriveLetter(p string) bool {

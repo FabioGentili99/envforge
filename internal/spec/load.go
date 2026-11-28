@@ -38,7 +38,7 @@ func Load(path string) (*Spec, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkBindSources(); err != nil {
+	if err := s.checkLocalPaths(); err != nil {
 		return nil, err
 	}
 	return s, nil

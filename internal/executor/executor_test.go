@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"github.com/moby/moby/api/types/volume"
 	"github.com/moby/moby/client"
 
+	"github.com/FabioGentili99/envforge/internal/build"
 	"github.com/FabioGentili99/envforge/internal/host"
 	"github.com/FabioGentili99/envforge/internal/labels"
 	"github.com/FabioGentili99/envforge/internal/spec"
@@ -506,5 +508,91 @@ func TestRollbackRemovesOnlyNewVolumes(t *testing.T) {
 	}
 	if got := f.volumeNames(); !slices.Equal(got, []string{"vol-pgdata"}) {
 		t.Errorf("after rollback volumes = %v, want only the pre-existing vol-pgdata", got)
+	}
+}
+
+// fakeBuilder records build requests and can fail a given tag.
+type fakeBuilder struct {
+	mu       sync.Mutex
+	requests []build.Request
+	failTag  string
+}
+
+func (b *fakeBuilder) Build(_ context.Context, r build.Request, out io.Writer) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.requests = append(b.requests, r)
+	for i := range 50 {
+		fmt.Fprintf(out, "#%d step\n", i)
+	}
+	if r.Tag == b.failTag {
+		fmt.Fprintln(out, "ERROR: failed to solve: go.mod not found")
+		return errors.New("docker buildx build exited with code 1")
+	}
+	return nil
+}
+
+const buildSpec = `
+apiVersion: envforge/v1
+name: etl
+nodes:
+  - name: processor
+    build:
+      git: https://github.com/u/pipeline
+      ref: v1
+      dir: processor
+      args: { GO_VERSION: "1.27" }
+  - name: source
+    build: { path: ./source }
+  - name: db
+    image: postgres:17-alpine
+`
+
+func TestUpBuildsImages(t *testing.T) {
+	f := newFake()
+	b := &fakeBuilder{}
+	ex := newExecutor(f)
+	ex.Builder = b
+	if err := ex.Up(context.Background(), mustParse(t, buildSpec)); err != nil {
+		t.Fatal(err)
+	}
+	if len(b.requests) != 2 {
+		t.Fatalf("builds = %d, want 2 (image nodes are pulled, not built)", len(b.requests))
+	}
+	var git build.Request
+	for _, r := range b.requests {
+		if r.GitURL != "" {
+			git = r
+		}
+	}
+	if git.Tag != "envforge/etl-processor:latest" || git.Ref != "v1" || git.Dir != "processor" ||
+		git.Args["GO_VERSION"] != "1.27" || git.Labels[labels.Node] != "processor" {
+		t.Errorf("git build request = %+v", git)
+	}
+	if img := f.created["etl-processor"].Config.Image; img != "envforge/etl-processor:latest" {
+		t.Errorf("processor runs %q, want the built image", img)
+	}
+	if img := f.created["etl-db"].Config.Image; img != "postgres:17-alpine" {
+		t.Errorf("db runs %q", img)
+	}
+}
+
+func TestUpBuildFailureCreatesNothing(t *testing.T) {
+	f := newFake()
+	ex := newExecutor(f)
+	ex.Builder = &fakeBuilder{failTag: "envforge/etl-source:latest"}
+	err := ex.Up(context.Background(), mustParse(t, buildSpec))
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "build node source") || !strings.Contains(msg, "go.mod not found") {
+		t.Errorf("error should name the node and include the build output tail:\n%s", msg)
+	}
+	if strings.Contains(msg, "#5 step") {
+		t.Errorf("error should include only the last %d lines of output", buildLogTailLines)
+	}
+	if len(f.created) != 0 || len(f.networks) != 0 {
+		t.Errorf("a failed build must not create anything: %d containers, %d networks", len(f.created), len(f.networks))
 	}
 }

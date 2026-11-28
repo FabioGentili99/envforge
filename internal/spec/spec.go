@@ -2,6 +2,7 @@ package spec
 
 import (
 	"maps"
+	"path/filepath"
 	"slices"
 	"time"
 )
@@ -39,6 +40,9 @@ type Node struct {
 	Version string `yaml:"version,omitempty"`
 	// Params are the template's parameters, e.g. {database: analytics}.
 	Params map[string]string `yaml:"params,omitempty"`
+	// Build builds the node's image from a git repository or a local folder.
+	// Mutually exclusive with Image and Service (ADR-0025).
+	Build *Build `yaml:"build,omitempty"`
 	// Origin records the catalog service a node was expanded from, e.g.
 	// "postgres 17". Set by the catalog, not part of the YAML.
 	Origin string `yaml:"-"`
@@ -74,7 +78,44 @@ func (n Node) Clone() Node {
 		h := *n.Healthcheck
 		c.Healthcheck = &h
 	}
+	if n.Build != nil {
+		b := *n.Build
+		b.Args = maps.Clone(n.Build.Args)
+		c.Build = &b
+	}
 	return c
+}
+
+// Build describes how to build a node's image. Exactly one of Git or Path is set.
+type Build struct {
+	// Git is a public repository URL, e.g. https://github.com/user/repo.
+	Git string `yaml:"git,omitempty"`
+	// Ref is a branch, tag or commit (default: the repository's default branch).
+	Ref string `yaml:"ref,omitempty"`
+	// Path is a local folder, relative to the spec file.
+	Path string `yaml:"path,omitempty"`
+	// Dir is the build context inside the repository or folder (default: its root).
+	Dir string `yaml:"dir,omitempty"`
+	// Dockerfile is relative to the build context (default: Dockerfile).
+	Dockerfile string `yaml:"dockerfile,omitempty"`
+	// Args are build arguments (Dockerfile ARG).
+	Args map[string]string `yaml:"args,omitempty"`
+}
+
+// BuiltImage is the tag given to the image built for a node.
+func BuiltImage(env, node string) string { return "envforge/" + env + "-" + node + ":latest" }
+
+// ImageRef returns the image a node runs: its image, or the one built for it.
+func (s *Spec) ImageRef(n Node) string {
+	if n.Build != nil {
+		return BuiltImage(s.Name, n.Name)
+	}
+	return n.Image
+}
+
+// ContextDir returns the absolute local build context of a path build.
+func (s *Spec) ContextDir(b *Build) string {
+	return filepath.Join(resolveHostPath(b.Path, s.Dir), filepath.FromSlash(b.Dir))
 }
 
 // Resources are cgroup limits for a node. Zero values mean "unlimited".

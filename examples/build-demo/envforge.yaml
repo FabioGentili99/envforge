@@ -1,0 +1,37 @@
+# Building nodes from your own code.
+#
+# - api:     built from the local folder ./api (handy while developing)
+# - proxy:   nginx from the catalog, reverse-proxying /api/ to the api node
+# - welcome: built straight from a public GitHub repository
+#
+#   envforge plan  -f examples/build-demo/envforge.yaml
+#   envforge build -f examples/build-demo/envforge.yaml api     # full build output
+#   envforge up    -f examples/build-demo/envforge.yaml         # builds, then starts
+#   curl http://localhost:8080/api/                              # via the proxy
+#   open http://localhost:3000                                   # the app built from GitHub
+#   envforge down  -f examples/build-demo/envforge.yaml
+apiVersion: envforge/v1
+name: builddemo
+
+nodes:
+  - name: api
+    build:
+      path: ./api
+    env:
+      GREETING: ${GREETING:-hello from your own code}
+    healthcheck:
+      cmd: wget -q -O /dev/null http://localhost:8000/health
+    resources: { cpus: 0.5, memory: 64Mi }
+
+  - name: proxy
+    service: nginx
+    dependsOn: [api]
+    ports: ["8080:80"]
+    volumes:
+      - ./proxy/default.conf:/etc/nginx/conf.d/default.conf:ro
+
+  - name: welcome
+    build:
+      git: https://github.com/docker/welcome-to-docker
+    ports: ["3000:3000"]
+    resources: { memory: 256Mi }

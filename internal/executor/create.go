@@ -36,7 +36,7 @@ func (e *Executor) createNode(ctx context.Context, s *spec.Spec, netID string, n
 	res, err := e.Docker.ContainerCreate(ctx, client.ContainerCreateOptions{
 		Name: ContainerName(env, n.Name),
 		Config: &container.Config{
-			Image:        n.Image,
+			Image:        s.ImageRef(n),
 			Cmd:          n.Command,
 			Env:          envList(n.Env),
 			Hostname:     n.Name,

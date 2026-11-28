@@ -29,3 +29,4 @@ ADRs are never deleted. Superseded ones are marked as such.
 | [0022](0022-variable-interpolation.md) | Variable interpolation in envforge.yaml | Accepted |
 | [0023](0023-volume-lifecycle.md) | Volume lifecycle | Accepted |
 | [0024](0024-catalog-template-format.md) | Catalog template format and merge rules | Accepted |
+| [0025](0025-builds-via-docker-buildx.md) | Build node images with `docker buildx` | Accepted |

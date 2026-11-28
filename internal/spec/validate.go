@@ -3,8 +3,10 @@ package spec
 import (
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // dnsLabel matches an RFC 1123 label: lowercase alphanumerics and '-', max 63 chars.
@@ -41,14 +43,21 @@ func (s *Spec) Validate() error {
 	hostPorts := make(map[string]string) // "8080/tcp" -> node that publishes it
 	for i, n := range s.Nodes {
 		where := nodeRef(i, n)
+		sources := 0
+		for _, set := range []bool{n.Image != "", n.Service != "", n.Build != nil} {
+			if set {
+				sources++
+			}
+		}
 		switch {
-		case n.Image == "" && n.Service == "":
-			v.add("%s: one of image or service is required", where)
-		case n.Image != "" && n.Service != "":
-			v.add("%s: image and service are mutually exclusive", where)
+		case sources == 0:
+			v.add("%s: one of image, service or build is required", where)
+		case sources > 1:
+			v.add("%s: image, service and build are mutually exclusive", where)
 		case n.Service == "" && (n.Version != "" || len(n.Params) > 0):
 			v.add("%s: version and params require a service", where)
 		}
+		v.build(where, n.Build)
 		if n.Resources.CPUs < 0 {
 			v.add("%s: resources.cpus must be >= 0", where)
 		}
@@ -123,6 +132,33 @@ func (v *validator) volumes(where string, n Node, dir string) {
 			v.add("%s: volumes: %s is mounted twice", where, m.Target)
 		}
 		targets[m.Target] = true
+	}
+}
+
+func (v *validator) build(where string, b *Build) {
+	if b == nil {
+		return
+	}
+	switch {
+	case (b.Git == "") == (b.Path == ""):
+		v.add("%s: build: exactly one of git or path is required", where)
+	case b.Git != "" && !strings.HasPrefix(b.Git, "https://"):
+		v.add("%s: build.git: %q must be an https:// URL (public repositories only)", where, b.Git)
+	case b.Path != "" && b.Ref != "":
+		v.add("%s: build.ref only applies to git builds", where)
+	}
+	for _, f := range [][2]string{{"dir", b.Dir}, {"dockerfile", b.Dockerfile}} {
+		field, p := f[0], f[1]
+		if p == "" {
+			continue
+		}
+		clean := path.Clean(strings.ReplaceAll(p, `\`, "/"))
+		if path.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, "../") || hasDriveLetter(p) {
+			v.add("%s: build.%s: %q must be a relative path inside the build context", where, field, p)
+		}
+	}
+	if strings.ContainsAny(b.Ref, " #:") {
+		v.add("%s: build.ref: %q contains invalid characters", where, b.Ref)
 	}
 }
 
