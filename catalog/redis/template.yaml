@@ -1,0 +1,19 @@
+name: redis
+description: Redis in-memory key-value store, with append-only persistence.
+defaultVersion: "7.4"
+minMemory: 32Mi
+docs: |
+  Other nodes connect to <node>:6379. Data lives in the volume "<node>-data".
+params:
+  maxmemory:
+    default: 128mb
+    description: Memory limit for data; keys are evicted (allkeys-lru) beyond it.
+node:
+  image: redis:${version}-alpine
+  command: [redis-server, --appendonly, "yes", --maxmemory, "${maxmemory}", --maxmemory-policy, allkeys-lru]
+  volumes:
+    - ${node}-data:/data
+  healthcheck:
+    cmd: redis-cli ping | grep -q PONG
+    interval: 1s
+  resources: { cpus: 0.5, memory: 256Mi }

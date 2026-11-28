@@ -28,3 +28,4 @@ ADRs are never deleted. Superseded ones are marked as such.
 | [0021](0021-readiness-and-dependency-scheduling.md) | Readiness semantics and dependency scheduling | Accepted |
 | [0022](0022-variable-interpolation.md) | Variable interpolation in envforge.yaml | Accepted |
 | [0023](0023-volume-lifecycle.md) | Volume lifecycle | Accepted |
+| [0024](0024-catalog-template-format.md) | Catalog template format and merge rules | Accepted |

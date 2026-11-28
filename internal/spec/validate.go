@@ -41,8 +41,13 @@ func (s *Spec) Validate() error {
 	hostPorts := make(map[string]string) // "8080/tcp" -> node that publishes it
 	for i, n := range s.Nodes {
 		where := nodeRef(i, n)
-		if n.Image == "" {
-			v.add("%s: image is required", where)
+		switch {
+		case n.Image == "" && n.Service == "":
+			v.add("%s: one of image or service is required", where)
+		case n.Image != "" && n.Service != "":
+			v.add("%s: image and service are mutually exclusive", where)
+		case n.Service == "" && (n.Version != "" || len(n.Params) > 0):
+			v.add("%s: version and params require a service", where)
 		}
 		if n.Resources.CPUs < 0 {
 			v.add("%s: resources.cpus must be >= 0", where)

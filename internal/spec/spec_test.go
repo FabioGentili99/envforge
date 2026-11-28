@@ -42,7 +42,9 @@ func TestParseErrors(t *testing.T) {
 		{"bad env name", "apiVersion: envforge/v1\nname: Bad_Name\nnodes: [{name: a, image: i}]", "name: \"Bad_Name\""},
 		{"no nodes", "apiVersion: envforge/v1\nname: x", "at least one node"},
 		{"duplicate node", "apiVersion: envforge/v1\nname: x\nnodes: [{name: a, image: i}, {name: a, image: i}]", "duplicate"},
-		{"missing image", "apiVersion: envforge/v1\nname: x\nnodes: [{name: a}]", "image is required"},
+		{"missing image", "apiVersion: envforge/v1\nname: x\nnodes: [{name: a}]", "one of image or service is required"},
+		{"image and service", "apiVersion: envforge/v1\nname: x\nnodes: [{name: a, image: i, service: postgres}]", "mutually exclusive"},
+		{"params without service", "apiVersion: envforge/v1\nname: x\nnodes: [{name: a, image: i, params: {x: y}}]", "require a service"},
 		{"bad memory", "apiVersion: envforge/v1\nname: x\nnodes: [{name: a, image: i, resources: {memory: lots}}]", "resources.memory"},
 		{"negative cpus", "apiVersion: envforge/v1\nname: x\nnodes: [{name: a, image: i, resources: {cpus: -1}}]", "resources.cpus"},
 	}

@@ -27,3 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `volumes`: named volumes (`<env>-<name>`, reused across `up`, kept by `down`) and bind mounts
   resolved relative to the spec; `envforge down --volumes`; `plan` lists volumes (ADR-0023).
 - A failed `up` removes only the volumes it created.
+- Service catalog: `service:` + `version` + `params` expand to a full node from a template; user fields
+  override template fields (ADR-0024). Built-in templates: kafka (KRaft), postgres, redis, nginx.
+- `envforge catalog list` and `envforge catalog show <service>`; user templates in `~/.envforge/catalog`.
+- `plan` shows the catalog service and version of each node.
+- `examples/catalog-tour`.

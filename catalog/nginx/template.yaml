@@ -1,0 +1,17 @@
+name: nginx
+description: NGINX web server and reverse proxy.
+defaultVersion: "1.27"
+minMemory: 16Mi
+docs: |
+  Serves on port 80. Publish it with ports: ["8080:80"].
+  Provide your own configuration or static files with bind mounts:
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./site:/usr/share/nginx/html:ro
+node:
+  image: nginx:${version}-alpine
+  healthcheck:
+    # Healthy as soon as nginx answers with any HTTP status (a custom config may return 404 on /).
+    cmd: wget -q -S -O /dev/null http://localhost/ 2>&1 | grep -q "HTTP/"
+    interval: 1s
+  resources: { cpus: 0.5, memory: 64Mi }

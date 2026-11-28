@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/FabioGentili99/envforge/internal/catalog"
 	"github.com/FabioGentili99/envforge/internal/spec"
 	"github.com/FabioGentili99/envforge/internal/version"
 )
@@ -56,15 +57,28 @@ func newRootCmd() *cobra.Command {
 		newStatusCmd(opts),
 		newLogsCmd(opts),
 		newExecCmd(opts),
+		newCatalogCmd(),
 		newVersionCmd(),
 	)
 	return root
 }
 
+// loadSpec loads the spec, expands catalog services and validates the result.
 func loadSpec(opts *options) (*spec.Spec, error) {
 	s, err := spec.Load(opts.file)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", opts.file, err)
+	}
+	cat, err := catalog.Load(catalog.DefaultUserDir())
+	if err != nil {
+		return nil, err
+	}
+	if err := cat.Expand(s); err != nil {
+		return nil, fmt.Errorf("%s: %w", opts.file, err)
+	}
+	// Templates contribute health checks and volumes: validate the expanded result too.
+	if err := s.Validate(); err != nil {
+		return nil, fmt.Errorf("%s (after expanding services): %w", opts.file, err)
 	}
 	return s, nil
 }

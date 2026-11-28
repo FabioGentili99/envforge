@@ -21,8 +21,14 @@ type LookupFunc func(name string) (string, bool)
 // Bare $VAR and $(...) are left untouched, so shell snippets in commands work as written.
 // Substitution happens after YAML parsing, so values can't break the YAML structure.
 func (s *Spec) Interpolate(lookup LookupFunc) error {
+	return InterpolateValue(s, "", lookup)
+}
+
+// InterpolateValue applies the same substitution to every string reachable
+// from ptr (a pointer to a struct, e.g. *Node). path prefixes error locations.
+func InterpolateValue(ptr any, path string, lookup LookupFunc) error {
 	in := &interpolator{lookup: lookup}
-	in.walk(reflect.ValueOf(s).Elem(), "")
+	in.walk(reflect.ValueOf(ptr).Elem(), path)
 	sort.Strings(in.errs)
 	if len(in.errs) > 0 {
 		return errors.New(strings.Join(in.errs, "\n"))

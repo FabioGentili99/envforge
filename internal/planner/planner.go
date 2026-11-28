@@ -72,6 +72,9 @@ func (p *Plan) Render(w io.Writer) {
 func (p *Plan) describe(name string) string {
 	n := p.nodes[name]
 	var parts []string
+	if n.Origin != "" {
+		parts = append(parts, n.Origin)
+	}
 	if len(n.DependsOn) > 0 {
 		parts = append(parts, "after "+strings.Join(n.DependsOn, ", "))
 	}

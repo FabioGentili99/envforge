@@ -107,7 +107,7 @@ Primary goal: **learning**. Clear, understandable internals matter more than cov
 | **State** | `internal/state` | SQLite at `~/.envforge/state.db`. Docker labels are the ground truth, so state can always be rebuilt from them |
 | **Host manager** | `internal/host` | Registry of hosts. One Docker client per host (local socket or `ssh://`). Host bootstrap (monitoring agents) |
 | **Image builder** | `internal/build` | Clones git repos, builds with `docker buildx` for the target architectures, pushes to the local registry |
-| **Catalog** | `internal/catalog` + `catalog/` | Loads and renders service templates (defaults, health checks, exporters, dashboards) |
+| **Catalog** | `internal/catalog` + `catalog/` | Loads service templates (built-in + `~/.envforge/catalog`) and expands `service:` nodes into image nodes ([ADR-0024](adr/0024-catalog-template-format.md)). Exporters and dashboards come in Phase 2 |
 | **Network manager** | `internal/network` | Shared network, DNS names, published ports |
 | **Chaos engine** | `internal/chaos` | Fault injection through sidecar containers |
 | **Labels** | `internal/labels` | The `envforge.*` labels put on every Docker resource, and the matching filters |
@@ -124,7 +124,7 @@ There are three ways to define a node:
 | Key | Meaning |
 |---|---|
 | `build:` | Public git repo + Dockerfile, built as an image |
-| `service:` | Template from the [catalog](../catalog/README.md) (e.g. `kafka`, `postgres`) |
+| `service:` | Template from the [catalog](../catalog/README.md) (e.g. `kafka`, `postgres`), with optional `version` and `params`. Expanded to an `image:` node before planning |
 | `image:` | Either an image reference (`nginx:1.27`) or `{ base, packages, runtimes }`, from which envforge generates a Dockerfile |
 
 Placement uses `host:` (default `local`). Resource limits use `resources: { cpus, memory }`.

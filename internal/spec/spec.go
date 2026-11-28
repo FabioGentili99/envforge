@@ -1,6 +1,10 @@
 package spec
 
-import "time"
+import (
+	"maps"
+	"slices"
+	"time"
+)
 
 // APIVersion is the only spec version understood by this release.
 const APIVersion = "envforge/v1"
@@ -23,49 +27,77 @@ type Spec struct {
 // Node is a single container in the environment.
 type Node struct {
 	// Name is the node's DNS name inside the environment network.
-	Name string `yaml:"name"`
+	Name string `yaml:"name,omitempty"`
 	// Image is the container image reference, e.g. "nginx:1.27-alpine".
-	Image string `yaml:"image"`
+	// Mutually exclusive with Service.
+	Image string `yaml:"image,omitempty"`
+	// Service names a catalog template (e.g. "postgres") that provides the
+	// image, environment, health check and volumes. Fields set on the node
+	// override the template's (ADR-0024).
+	Service string `yaml:"service,omitempty"`
+	// Version selects the service version (default: the template's).
+	Version string `yaml:"version,omitempty"`
+	// Params are the template's parameters, e.g. {database: analytics}.
+	Params map[string]string `yaml:"params,omitempty"`
+	// Origin records the catalog service a node was expanded from, e.g.
+	// "postgres 17". Set by the catalog, not part of the YAML.
+	Origin string `yaml:"-"`
 	// Command overrides the image's default command.
-	Command []string `yaml:"command"`
+	Command []string `yaml:"command,omitempty"`
 	// Env holds environment variables passed to the container.
-	Env map[string]string `yaml:"env"`
+	Env map[string]string `yaml:"env,omitempty"`
 	// Resources limits CPU and memory.
-	Resources Resources `yaml:"resources"`
+	Resources Resources `yaml:"resources,omitempty"`
 	// DependsOn lists nodes that must be ready before this one starts.
-	DependsOn []string `yaml:"dependsOn"`
+	DependsOn []string `yaml:"dependsOn,omitempty"`
 	// Ports publishes container ports on the host: "8080", "8080:80",
 	// "127.0.0.1:8080:80", optionally suffixed with "/udp".
-	Ports []string `yaml:"ports"`
+	Ports []string `yaml:"ports,omitempty"`
 	// Volumes mounts named volumes or host paths: "pgdata:/var/lib/postgresql/data",
 	// "./init:/docker-entrypoint-initdb.d:ro". Named volumes survive `down` (ADR-0023).
-	Volumes []string `yaml:"volumes"`
+	Volumes []string `yaml:"volumes,omitempty"`
 	// Healthcheck defines when the node counts as ready. Without it, a node is
 	// ready as soon as it is running (or healthy, if its image has a HEALTHCHECK).
-	Healthcheck *Healthcheck `yaml:"healthcheck"`
+	Healthcheck *Healthcheck `yaml:"healthcheck,omitempty"`
+}
+
+// Clone returns a deep copy of the node, so templates can be reused safely.
+func (n Node) Clone() Node {
+	c := n
+	c.Command = slices.Clone(n.Command)
+	c.Env = maps.Clone(n.Env)
+	c.Params = maps.Clone(n.Params)
+	c.DependsOn = slices.Clone(n.DependsOn)
+	c.Ports = slices.Clone(n.Ports)
+	c.Volumes = slices.Clone(n.Volumes)
+	if n.Healthcheck != nil {
+		h := *n.Healthcheck
+		c.Healthcheck = &h
+	}
+	return c
 }
 
 // Resources are cgroup limits for a node. Zero values mean "unlimited".
 type Resources struct {
 	// CPUs is a fraction of host CPUs, e.g. 0.5 or 2.
-	CPUs float64 `yaml:"cpus"`
+	CPUs float64 `yaml:"cpus,omitempty"`
 	// Memory uses Kubernetes-style units, e.g. "256Mi", "1Gi", "512M".
-	Memory string `yaml:"memory"`
+	Memory string `yaml:"memory,omitempty"`
 }
 
 // Healthcheck is a command run periodically inside the node by Docker.
 // Exit code 0 means healthy.
 type Healthcheck struct {
 	// Cmd is run with /bin/sh -c, e.g. "pg_isready -h localhost".
-	Cmd string `yaml:"cmd"`
+	Cmd string `yaml:"cmd,omitempty"`
 	// Interval between checks (default 2s).
-	Interval time.Duration `yaml:"interval"`
+	Interval time.Duration `yaml:"interval,omitempty"`
 	// Timeout of a single check (default 5s).
-	Timeout time.Duration `yaml:"timeout"`
+	Timeout time.Duration `yaml:"timeout,omitempty"`
 	// Retries is the number of consecutive failures before the node is unhealthy (default 30).
-	Retries int `yaml:"retries"`
+	Retries int `yaml:"retries,omitempty"`
 	// StartPeriod is a grace period during which failures don't count (default 0).
-	StartPeriod time.Duration `yaml:"startPeriod"`
+	StartPeriod time.Duration `yaml:"startPeriod,omitempty"`
 }
 
 // Healthcheck defaults. They are faster than Docker's (30s interval), because

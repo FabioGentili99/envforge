@@ -1,0 +1,32 @@
+name: postgres
+description: PostgreSQL relational database.
+defaultVersion: "17"
+minMemory: 128Mi
+docs: |
+  Connect from other nodes at <node>:5432 with user/password from the params.
+  Data lives in the volume "<node>-data" and survives `envforge down`.
+  To create a schema on first start, mount SQL files:
+    volumes: ["./init:/docker-entrypoint-initdb.d:ro"]
+params:
+  user:
+    default: postgres
+    description: Superuser name.
+  password:
+    default: postgres
+    description: Superuser password. Use ${VAR} to keep it out of the spec.
+  database:
+    default: postgres
+    description: Database created on first start.
+node:
+  image: postgres:${version}-alpine
+  env:
+    POSTGRES_USER: ${user}
+    POSTGRES_PASSWORD: ${password}
+    POSTGRES_DB: ${database}
+  volumes:
+    - ${node}-data:/var/lib/postgresql/data
+  healthcheck:
+    # TCP check: during first-time init the temporary server listens only on the Unix socket.
+    cmd: pg_isready -U ${user} -d ${database} -h localhost
+    interval: 1s
+  resources: { cpus: 1, memory: 512Mi }
