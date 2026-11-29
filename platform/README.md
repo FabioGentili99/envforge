@@ -27,4 +27,4 @@ The local image registry comes with multi-host support (Phase 4).
 | [loki/loki.yaml](loki/loki.yaml) | Single-process Loki, filesystem storage, retention |
 | [alloy/config.alloy](alloy/config.alloy) | Container discovery, log labels, service metrics scraping (remote write) |
 | [grafana/provisioning](grafana/provisioning) | Datasources (Prometheus, Loki, Alertmanager) and dashboard provider |
-| [grafana/dashboards](grafana/dashboards) | Dashboard JSON (fixed uids, linked from `envforge up`) |
+| [grafana/dashboards](grafana/dashboards) | Dashboards: environment overview, PostgreSQL, Kafka, Redis, ETL pipeline. **Generated** by [tools/grafana/dashboards.py](../tools/grafana/dashboards.py) (`make dashboards`) |

@@ -27,6 +27,10 @@ jobs:
           GOOS=linux   GOARCH=arm64 go build ./cmd/envforge
       - name: Alert rules (promtool)
         run: make test-rules
+      - name: Dashboards are up to date with their generator
+        run: |
+          python3 tools/grafana/dashboards.py
+          git diff --exit-code platform/grafana/dashboards
 
   lint:
     runs-on: ubuntu-latest

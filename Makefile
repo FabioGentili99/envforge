@@ -8,7 +8,7 @@ LDFLAGS := -s -w \
 	-X $(PKG)/internal/version.Commit=$(COMMIT) \
 	-X $(PKG)/internal/version.Date=$(DATE)
 
-.PHONY: help build build-all test test-rules cover lint fmt tidy clean
+.PHONY: help build build-all test test-rules dashboards cover lint fmt tidy clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-10s %s\n",$$1,$$2}'
@@ -30,6 +30,9 @@ PROM_IMAGE := prom/prometheus:v3.5.0
 test-rules: ## Check and unit-test the platform's alert rules with promtool (needs Docker)
 	docker run --rm -v "$(CURDIR)/$(RULES):/rules" -w /rules --entrypoint promtool $(PROM_IMAGE) check rules envforge.rules.yml
 	docker run --rm -v "$(CURDIR)/$(RULES):/rules" -w /rules --entrypoint promtool $(PROM_IMAGE) test rules envforge.rules.test.yml
+
+dashboards: ## Regenerate the Grafana dashboards from tools/grafana/dashboards.py (needs Python 3)
+	python3 tools/grafana/dashboards.py
 
 cover: ## Run tests with coverage report
 	go test -coverprofile=coverage.out ./...

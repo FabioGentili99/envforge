@@ -24,7 +24,8 @@ On Windows, run `make` from Git Bash or WSL.
 | `internal/` | Implementation, one package per component (see `docs/architecture.md`) |
 | `catalog/` | Built-in service templates, one folder per service |
 | `blueprints/` | Built-in environment templates |
-| `platform/` | Configs of the monitoring/registry stack |
+| `platform/` | Configs of the monitoring stack (an envforge spec, embedded in the binary) |
+| `tools/` | Development tools, e.g. the Grafana dashboard generator |
 | `schema/` | JSON Schema of `envforge.yaml` |
 | `examples/` | Example environments |
 | `docs/` | Architecture, roadmap and ADRs |
@@ -40,3 +41,12 @@ On Windows, run `make` from Git Bash or WSL.
 ## Adding a catalog service
 
 Create `catalog/<service>/` following [`catalog/README.md`](catalog/README.md). Images must be multi-arch (amd64 + arm64).
+If the service has a Prometheus exporter, declare it as `exporter:` and consider adding a dashboard.
+
+## Changing the platform
+
+- **Dashboards** are generated: edit `tools/grafana/dashboards.py`, run `make dashboards` (Python 3.9+) and commit
+  the regenerated JSON too. CI fails if they differ ([ADR-0033](docs/adr/0033-generated-dashboards.md)).
+- **Alert rules** live in `platform/prometheus/rules/`; add a promtool test case for every rule, including the
+  situations that must not fire, and run `make test-rules` (needs Docker).
+- Platform files are embedded in the binary: rebuild envforge before `envforge platform up` to try a change.

@@ -37,3 +37,4 @@ ADRs are never deleted. Superseded ones are marked as such.
 | [0030](0030-graceful-ordered-shutdown.md) | Graceful shutdown in reverse dependency order | Accepted |
 | [0031](0031-service-metrics.md) | Service metrics: labels, exporters and Alloy as the scraper | Accepted |
 | [0032](0032-alerts.md) | Alerts: Prometheus rules, Alertmanager without notifications | Accepted |
+| [0033](0033-generated-dashboards.md) | Grafana dashboards are generated from Python | Accepted |

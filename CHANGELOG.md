@@ -79,6 +79,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   HostMemoryHigh, HostDiskAlmostFull, with promtool unit tests (`make test-rules`, also in CI).
 - `envforge alerts [--env] [-v]`; `envforge list` shows an ALERTS column and `envforge status` a footer
   when alerts fire. The dashboard has an Alerts table; Grafana gets an Alertmanager datasource.
+- Grafana dashboards for PostgreSQL, Kafka (lag per group, topic and partition), Redis and the ETL pipeline,
+  linked to each other and to the environment overview, keeping the selected environment.
+- `tools/grafana/dashboards.py` generates every dashboard (ADR-0033); `make dashboards`, checked in CI.
 
 ### Changed
 - `envforge down` stops nodes gracefully (SIGTERM, then SIGKILL after the stop timeout) in reverse

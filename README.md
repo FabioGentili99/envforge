@@ -5,7 +5,7 @@
 [![CI](https://github.com/FabioGentili99/envforge/actions/workflows/ci.yml/badge.svg)](https://github.com/FabioGentili99/envforge/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Status: early development.** Single-host environments work (Phase 1 complete); observability, chaos testing and Raspberry Pi hosts are next. See the [roadmap](docs/roadmap.md).
+> **Status: early development.** Single-host environments and their observability work (Phases 1 and 2 complete: metrics, logs, alerts, dashboards); chaos testing and Raspberry Pi hosts are next. See the [roadmap](docs/roadmap.md).
 
 envforge turns a single YAML file into a running distributed system: N containerized nodes with their own
 resources, software and code, on a shared network with DNS, plus metrics, centralized logs, alerts and failure injection.

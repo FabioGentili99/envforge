@@ -32,7 +32,9 @@ both Kafka and Postgres.
 ## Watch it in Grafana
 
 With the platform running (`envforge platform up`), `up` prints the link to the environment's
-dashboard: CPU, memory and network per node. Things to look for:
+dashboard: CPU, memory and network per node. The **ETL pipeline** dashboard (envforge menu at the top
+right of any envforge dashboard) shows the pipeline itself: events in and out, consumer lag, event latency,
+flush duration and the warehouse tables; **Kafka** and **PostgreSQL** show the services. Things to look for:
 
 - **CPU throttled**: Kafka averages about half a core, yet is throttled in a good share of the
   scheduling periods. The limit is enforced per 100 ms period, and the JVM's many threads burst past

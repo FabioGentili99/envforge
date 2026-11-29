@@ -4,8 +4,8 @@
 |---|---|---|---|
 | **0: Spike** | Learn the Docker SDK | Read a minimal `envforge.yaml`, create a bridge network, start 2 containers that reach each other by name, tear down | ✅ Done |
 | **1: MVP (single host)** | Usable for the ETL scenario | Spec model + JSON Schema + validation; `validate`, `plan`, `up`, `down`, `status`, `logs`, `exec`; build from public git repos; catalog v1 (postgres, kafka, redis, nginx); `dependsOn` + health checks; ports; labels; SQLite state; rollback; `doctor` | ✅ Done |
-| **2: Observability** | See everything | `platform up/down`; Prometheus, cAdvisor, node_exporter, Loki, Alloy, Grafana; provisioned dashboards; catalog exporters; Alertmanager + default rules + webhook into CLI | ⬜ Next |
-| **3: Chaos** | Test resilience | kill / pause / restart, latency, loss, partition, stress, heal; Grafana annotations | ⬜ |
+| **2: Observability** | See everything | `platform up/down`; Prometheus, cAdvisor, node_exporter, Loki, Alloy, Grafana; provisioned dashboards; catalog exporters; Alertmanager + default rules, alerts in the CLI | ✅ Done |
+| **3: Chaos** | Test resilience | kill / pause / restart, latency, loss, partition, stress, heal; Grafana annotations | ⬜ Next |
 | **4: Multi-host (Raspberry Pi 3B)** | Real distribution | [ADR-0009](adr/0009-cross-host-networking.md) port-routed network driver; `host add/bootstrap`; SSH Docker clients; buildx multi-arch; local registry; placement + per-host budget validation | ⬜ |
 | **5: UX** | Comfort | Web UI (topology, status, YAML editor, Grafana links); blueprints (etl-pipeline, microservices, web-app); snapshots save/restore | ⬜ |
 | **6: Release** | Publish v1.0.0 | User guide, GoReleaser binaries (windows/amd64, linux/amd64, linux/arm64), demo GIF, tagged release | ⬜ |
@@ -30,7 +30,7 @@
 - [x] Found through the logs: graceful `down` in reverse dependency order, failing node's last log lines in `up` errors ([ADR-0030](adr/0030-graceful-ordered-shutdown.md))
 - [x] Service metrics: `metrics:` on nodes, discovered through labels and scraped by Alloy (remote write); `up`/`platform up` attach Alloy to environment networks; catalog exporters for postgres, kafka (consumer lag), redis; ETL example exposes its own metrics ([ADR-0031](adr/0031-service-metrics.md)). nginx exporter deferred (needs stub_status config)
 - [x] Alerts: Alertmanager (no notifications, OQ1), 9 default rules with promtool unit tests, `envforge alerts`, ALERTS in `list`/`status`, alerts table on the dashboard ([ADR-0032](adr/0032-alerts.md))
-- [ ] Dashboards for catalog services and the ETL example (consumer lag, freshness)
+- [x] Dashboards for PostgreSQL, Kafka (consumer lag per partition), Redis and the ETL pipeline, generated from `tools/grafana/dashboards.py` and linked to each other ([ADR-0033](adr/0033-generated-dashboards.md))
 
 ## Ideas (unscheduled)
 
