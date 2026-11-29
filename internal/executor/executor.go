@@ -46,6 +46,8 @@ type Executor struct {
 	Out io.Writer
 	// Builder builds images of build nodes (default: docker buildx).
 	Builder build.Builder
+	// HostBuilders build the images of nodes on remote hosts, on those hosts.
+	HostBuilders map[string]build.Builder
 	// KeepOnFailure skips the rollback when Up fails, for debugging.
 	KeepOnFailure bool
 	// StartTimeout bounds the time for all nodes to become ready.

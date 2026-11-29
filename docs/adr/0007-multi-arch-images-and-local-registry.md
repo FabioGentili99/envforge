@@ -1,6 +1,6 @@
 # 0007. Images, multi-arch builds and a local registry
 
-- **Status**: Accepted
+- **Status**: Superseded by [ADR-0040](0040-build-on-the-target-host.md) (images are built on the host that runs them)
 - **Date**: 2026-11-28
 
 ## Context

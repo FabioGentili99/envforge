@@ -107,6 +107,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ENVFORGE_HOST` and `ENVFORGE_HOST_IP`. `hosts.yaml` accepts `localAddress:` and per-host `address:`.
 - `status` shows a HOST column for multi-host environments; `list` counts remote nodes (`2/2 +2 remote`).
 - Containers carry an `envforge.host` label.
+- Builds on remote hosts (ADR-0040, supersedes ADR-0007): `build:` nodes placed on a remote host are built on
+  that host over ssh, natively for its platform: a local context is streamed as a tar archive (honouring
+  `.dockerignore`), a git repository is fetched by the host. Uses buildx when the host has it, otherwise the
+  legacy `docker build`; `host check` reports which.
 - `examples/etl-pipeline`: the processor survives losing its partitions during a commit (found with
   `chaos pause`) and counts it in `etl_commit_failures_total`.
 

@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/FabioGentili99/envforge/internal/build"
 	"github.com/FabioGentili99/envforge/internal/executor"
 	"github.com/FabioGentili99/envforge/internal/host"
 	"github.com/FabioGentili99/envforge/internal/placement"
@@ -76,9 +77,19 @@ func withExecutor(cmd *cobra.Command, remote []string, fn func(ex *executor.Exec
 		if err != nil {
 			return err
 		}
+		reg, err := loadHosts()
+		if err != nil {
+			return err
+		}
 		ex.Remote = map[string]host.Docker{}
+		ex.HostBuilders = map[string]build.Builder{}
 		for name, c := range conns {
 			ex.Remote[name] = c
+			h, _ := reg.Get(name)
+			if t, err := host.ParseTarget(c.Target); err == nil {
+				// Images of nodes on this host are built on it, natively (ADR-0040).
+				ex.HostBuilders[name] = build.SSH{Target: t, IdentityFile: h.IdentityFile}
+			}
 		}
 		ex.Addresses = addrs
 		return fn(ex)

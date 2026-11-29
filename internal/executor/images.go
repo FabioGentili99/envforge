@@ -97,16 +97,20 @@ func (e *Executor) buildImages(ctx context.Context, s *spec.Spec) error {
 			continue
 		}
 		g.Go(func() error {
-			e.logf("… building %s from %s\n", n.Name, BuildSource(s, n))
+			b, err := e.BuilderFor(n.HostName())
+			if err != nil {
+				return fmt.Errorf("build node %s: %w", n.Name, err)
+			}
+			e.logf("… building %s from %s%s\n", n.Name, BuildSource(s, n), onHost(n.HostName()))
 			start := time.Now()
 			var out bytes.Buffer
-			if err := e.builder().Build(gctx, BuildRequest(s, n), &out); err != nil {
+			if err := b.Build(gctx, BuildRequest(s, n), &out); err != nil {
 				if gctx.Err() != nil {
 					return gctx.Err()
 				}
 				return fmt.Errorf("build node %s: %w\n--- last lines of the build output ---\n%s", n.Name, err, tail(out.String(), buildLogTailLines))
 			}
-			e.logf("✓ built %s (%s)\n", n.Name, time.Since(start).Round(100*time.Millisecond))
+			e.logf("✓ built %s%s (%s)\n", n.Name, onHost(n.HostName()), time.Since(start).Round(100*time.Millisecond))
 			return nil
 		})
 	}
@@ -144,6 +148,18 @@ func (e *Executor) builder() build.Builder {
 		return e.Builder
 	}
 	return build.DockerCLI{}
+}
+
+// BuilderFor returns the builder for a host: the local docker CLI, or a
+// builder that runs on the remote host itself (ADR-0040).
+func (e *Executor) BuilderFor(hostName string) (build.Builder, error) {
+	if hostName == "" || hostName == spec.LocalHost {
+		return e.builder(), nil
+	}
+	if b, ok := e.HostBuilders[hostName]; ok {
+		return b, nil
+	}
+	return nil, fmt.Errorf("no builder for host %s", hostName)
 }
 
 // tail returns the last n lines of s.

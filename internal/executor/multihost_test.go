@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/FabioGentili99/envforge/internal/build"
 	"github.com/FabioGentili99/envforge/internal/dockertest"
 	"github.com/FabioGentili99/envforge/internal/host"
 	"github.com/FabioGentili99/envforge/internal/labels"
@@ -114,14 +115,27 @@ func TestMultiHostNeedsAddressesAndClients(t *testing.T) {
 	}
 }
 
-func TestRemoteBuildsAreRefused(t *testing.T) {
-	ex, local, _ := multiHostExecutor()
+// Images of nodes on a remote host are built on that host (ADR-0040).
+func TestRemoteBuildsRunOnTheirHost(t *testing.T) {
 	s := mustParse(t, strings.Replace(edgeSpec, "    image: sensor:1\n", "    build: { git: https://github.com/x/sensor }\n", 1))
+
+	ex, local, _ := multiHostExecutor()
 	err := ex.Up(context.Background(), s)
-	if err == nil || !strings.Contains(err.Error(), "building images for remote hosts") {
-		t.Errorf("err = %v", err)
+	if err == nil || !strings.Contains(err.Error(), "no builder for host pi1") || len(local.Created) != 0 {
+		t.Fatalf("without a builder for pi1: err = %v, created = %d", err, len(local.Created))
 	}
-	if len(local.Created) != 0 {
-		t.Error("nothing may be created")
+
+	ex, _, pi := multiHostExecutor()
+	localBuilder, piBuilder := &fakeBuilder{}, &fakeBuilder{}
+	ex.Builder = localBuilder
+	ex.HostBuilders = map[string]build.Builder{"pi1": piBuilder}
+	if err := ex.Up(context.Background(), s); err != nil {
+		t.Fatal(err)
+	}
+	if len(piBuilder.requests) != 1 || piBuilder.requests[0].Tag != "envforge/edge-sensor:latest" || len(localBuilder.requests) != 0 {
+		t.Errorf("pi1 builds: %v, local builds: %v", piBuilder.requests, localBuilder.requests)
+	}
+	if img := pi.Created["edge-sensor"].Config.Image; img != "envforge/edge-sensor:latest" {
+		t.Errorf("sensor runs %s, want the image built on pi1", img)
 	}
 }

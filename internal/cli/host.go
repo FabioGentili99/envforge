@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/FabioGentili99/envforge/internal/build"
 	"github.com/FabioGentili99/envforge/internal/host"
 	"github.com/FabioGentili99/envforge/internal/spec"
 	"github.com/FabioGentili99/envforge/internal/state"
@@ -163,6 +164,13 @@ func checkHost(cmd *cobra.Command, h host.Host) error {
 	cmd.Printf("    %s, %d CPUs, %s memory (%s for nodes after the %s reserve)\n",
 		f.Platform(), f.CPUs, mib(f.Memory), mib(f.Memory-reserve), h.ReserveOrDefault())
 	cmd.Printf("    cgroup v%s (%s driver)\n", f.CgroupVersion, f.CgroupDriver)
+	if t, err := host.ParseTarget(conn.Target); err == nil {
+		if build.HasBuildx(ctx, t, h.IdentityFile) {
+			cmd.Printf("    builds: buildx (BuildKit), native %s\n", f.Platform())
+		} else {
+			cmd.Printf("    builds: legacy docker build, native %s (install docker-buildx-plugin for BuildKit)\n", f.Platform())
+		}
+	}
 	for _, w := range f.Warnings() {
 		cmd.Printf("    ! %s\n", w)
 	}

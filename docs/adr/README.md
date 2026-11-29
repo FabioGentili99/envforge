@@ -11,7 +11,7 @@ ADRs are never deleted. Superseded ones are marked as such.
 | [0004](0004-go-as-implementation-language.md) | Go as the implementation language | Accepted |
 | [0005](0005-yaml-as-source-of-truth.md) | YAML spec as source of truth, CLI + Web UI on top | Accepted |
 | [0006](0006-immutable-environments.md) | Immutable environments | Accepted |
-| [0007](0007-multi-arch-images-and-local-registry.md) | Multi-arch images and a local registry | Accepted |
+| [0007](0007-multi-arch-images-and-local-registry.md) | Multi-arch images and a local registry | Superseded by 0040 |
 | [0008](0008-docker-over-ssh-for-remote-hosts.md) | Remote hosts via the Docker API over SSH | Accepted |
 | [0009](0009-cross-host-networking.md) | Cross-host networking | Accepted (port-routed) |
 | [0010](0010-observability-stack.md) | Observability stack | Accepted |
@@ -44,3 +44,4 @@ ADRs are never deleted. Superseded ones are marked as such.
 | [0037](0037-remote-hosts.md) | Remote hosts: registry, SSH transport, fallback addresses | Accepted |
 | [0038](0038-node-placement.md) | Node placement: `host:`, memory budgets and cross-host port rules | Accepted |
 | [0039](0039-multi-host-environments.md) | Multi-host environments: per-host clients, labels and port-routed names | Accepted |
+| [0040](0040-build-on-the-target-host.md) | Build images on the host that runs them | Accepted |

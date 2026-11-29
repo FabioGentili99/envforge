@@ -138,7 +138,9 @@ func (e *Executor) checkRemote(s *spec.Spec) error {
 			errs = append(errs, fmt.Errorf("node %s: %w", n.Name, err))
 		}
 		if n.Build != nil {
-			errs = append(errs, fmt.Errorf("node %s: building images for remote hosts is not supported yet (Phase 4: images); use an image", n.Name))
+			if _, err := e.BuilderFor(n.Host); err != nil {
+				errs = append(errs, fmt.Errorf("node %s: %w", n.Name, err))
+			}
 		}
 	}
 	return errors.Join(errs...)

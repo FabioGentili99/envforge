@@ -45,3 +45,10 @@ hosts:
 ```
 
 With a real Pi on the LAN, neither address is needed.
+
+## Builds on the remote host
+
+[edge-build.yaml](edge-build.yaml) builds the ETL example's sensor source on `fake-pi` from this
+repository's folder, and a public GitHub repository fetched by `fake-pi` itself (ADR-0040). The
+sensor then sends readings to Kafka on Docker Desktop. To try the fallback for hosts without buildx:
+`docker exec fake-pi mv /usr/local/libexec/docker/cli-plugins/docker-buildx /tmp/`.

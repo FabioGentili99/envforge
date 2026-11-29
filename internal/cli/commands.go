@@ -15,7 +15,6 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	"github.com/FabioGentili99/envforge/internal/build"
 	"github.com/FabioGentili99/envforge/internal/executor"
 	"github.com/FabioGentili99/envforge/internal/host"
 	"github.com/FabioGentili99/envforge/internal/placement"
@@ -148,14 +147,30 @@ func newBuildCmd(opts *options) *cobra.Command {
 				cmd.Println("No build nodes in this environment.")
 				return nil
 			}
+			var remote []string
 			for _, n := range targets {
-				cmd.Printf("==> Building %s from %s\n", n.Name, executor.BuildSource(s, n))
-				if err := (build.DockerCLI{}).Build(cmd.Context(), executor.BuildRequest(s, n), cmd.OutOrStdout()); err != nil {
-					return fmt.Errorf("build node %s: %w", n.Name, err)
+				if n.Remote() && !slices.Contains(remote, n.Host) {
+					remote = append(remote, n.Host)
 				}
-				cmd.Printf("==> ✓ %s\n\n", spec.BuiltImage(s.Name, n.Name))
 			}
-			return nil
+			return withExecutor(cmd, remote, func(ex *executor.Executor) error {
+				for _, n := range targets {
+					b, err := ex.BuilderFor(n.HostName())
+					if err != nil {
+						return err
+					}
+					where := ""
+					if n.Remote() {
+						where = " on " + n.Host
+					}
+					cmd.Printf("==> Building %s from %s%s\n", n.Name, executor.BuildSource(s, n), where)
+					if err := b.Build(cmd.Context(), executor.BuildRequest(s, n), cmd.OutOrStdout()); err != nil {
+						return fmt.Errorf("build node %s: %w", n.Name, err)
+					}
+					cmd.Printf("==> ✓ %s%s\n\n", spec.BuiltImage(s.Name, n.Name), where)
+				}
+				return nil
+			})
 		},
 	}
 }

@@ -1,0 +1,31 @@
+# Builds on the remote host (ADR-0040): the sensor source of the ETL example is built on
+# fake-pi from this repository's folder (streamed over ssh), and a public GitHub repository
+# is fetched and built by fake-pi itself. See README.md for the hosts.yaml of the stand-in.
+#
+#   envforge build -f test/remote-host/edge-build.yaml           # full build output
+#   envforge up    -f test/remote-host/edge-build.yaml
+#   envforge down  -f test/remote-host/edge-build.yaml --volumes
+apiVersion: envforge/v1
+name: edgebuild
+nodes:
+  - name: kafka
+    service: kafka
+    params: { exporter: "false" }
+    ports: ["9092:9092"]
+  - name: source-sensors
+    build:
+      path: ../../examples/etl-pipeline/sources/sensors
+    host: fake-pi
+    dependsOn: [kafka]
+    env:
+      KAFKA_BOOTSTRAP: kafka:9092
+      TOPIC: sensors
+      RATE: "5"
+    healthcheck:
+      cmd: test -f /tmp/healthy
+    resources: { memory: 128Mi }
+  - name: welcome
+    build:
+      git: https://github.com/docker/welcome-to-docker
+    host: fake-pi
+    resources: { memory: 256Mi }
