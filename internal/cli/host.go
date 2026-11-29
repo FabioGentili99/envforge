@@ -7,10 +7,14 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/moby/moby/client"
 	"github.com/spf13/cobra"
 
 	"github.com/FabioGentili99/envforge/internal/build"
+	"github.com/FabioGentili99/envforge/internal/executor"
 	"github.com/FabioGentili99/envforge/internal/host"
+	"github.com/FabioGentili99/envforge/internal/monitor"
+	"github.com/FabioGentili99/envforge/internal/platform"
 	"github.com/FabioGentili99/envforge/internal/spec"
 	"github.com/FabioGentili99/envforge/internal/state"
 )
@@ -25,8 +29,108 @@ func newHostCmd() *cobra.Command {
 			"A host may have several ssh targets, tried in order: e.g. its Ethernet address\n" +
 			"first and its Wi-Fi address as a fallback.",
 	}
-	cmd.AddCommand(newHostAddCmd(), newHostListCmd(), newHostCheckCmd(), newHostRemoveCmd())
+	cmd.AddCommand(newHostAddCmd(), newHostListCmd(), newHostCheckCmd(), newHostRemoveCmd(),
+		newHostBootstrapCmd(), newHostUnbootstrapCmd())
 	return cmd
+}
+
+func newHostBootstrapCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "bootstrap <name>",
+		Short: "Install the monitoring agent on a host (metrics, logs, temperature)",
+		Long: "Run the envforge agent on a remote host: one Grafana Alloy, as environment\n" +
+			"\"agents-<name>\", that collects container and host metrics (including the\n" +
+			"temperature of a Raspberry Pi), scrapes the `metrics:` endpoints of nodes on the\n" +
+			"host, ships their logs, and pushes everything to the platform on this machine\n" +
+			"(ADR-0041). Running it again replaces the agent.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			name := args[0]
+			reg, err := loadHosts()
+			if err != nil {
+				return err
+			}
+			if _, ok := reg.Get(name); !ok {
+				return fmt.Errorf("unknown host %q (hosts: %s)", name, strings.Join(reg.Names(), ", "))
+			}
+			conns, addrs, err := connectHosts(cmd.Context(), []string{name})
+			for _, c := range conns {
+				c.Close()
+			}
+			if err != nil {
+				return err
+			}
+			checkPlatformIngest(cmd)
+			s, err := platform.AgentSpec(name, addrs[spec.LocalHost])
+			if err != nil {
+				return err
+			}
+			// Replace a running agent (its read positions survive in the alloy-data volume).
+			err = withExecutor(cmd, []string{name}, func(ex *executor.Executor) error {
+				nodes, err := ex.Status(cmd.Context(), s.Name)
+				if err != nil || len(nodes) == 0 {
+					return err
+				}
+				cmd.Printf("Replacing the agent on %s\n", name)
+				return ex.Down(cmd.Context(), s.Name, executor.DownOptions{})
+			})
+			if err != nil {
+				return err
+			}
+			if err := runUp(cmd, s, "", upOptions{timeout: 5 * time.Minute}); err != nil {
+				return err
+			}
+			// Scrape the environments already running on the host.
+			_ = withExecutor(cmd, []string{name}, func(ex *executor.Executor) error {
+				envs, err := monitor.AttachAgentAll(cmd.Context(), ex.Remote[name], name)
+				if err != nil {
+					cmd.PrintErrf("warning: %v\n", err)
+				}
+				if len(envs) > 0 {
+					cmd.Printf("✓ scraping service metrics of: %s\n", strings.Join(envs, ", "))
+				}
+				return nil
+			})
+			cmd.Printf("\n✓ the agent on %s pushes metrics to %s:9090 and logs to %s:3100\n", name, addrs[spec.LocalHost], addrs[spec.LocalHost])
+			cmd.Printf("  its series and log lines carry host=%q; remove it with: envforge host unbootstrap %s\n", name, name)
+			return nil
+		},
+	}
+}
+
+func newHostUnbootstrapCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "unbootstrap <name>",
+		Short: "Remove the monitoring agent from a host",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runDown(cmd, platform.AgentEnv(args[0]), []string{args[0]}, executor.DownOptions{RemoveVolumes: true})
+		},
+	}
+}
+
+// checkPlatformIngest warns when remote agents can't push to the platform:
+// it isn't running, or its Prometheus is bound to localhost only.
+func checkPlatformIngest(cmd *cobra.Command) {
+	_ = withDocker(cmd.Context(), func(d host.Docker) error {
+		res, err := d.ContainerInspect(cmd.Context(), platform.Name+"-"+platform.Prometheus, client.ContainerInspectOptions{})
+		if err != nil || res.Container.State == nil || !res.Container.State.Running {
+			cmd.PrintErrln("warning: the platform is not running; the agent will retry until it is: envforge platform up")
+			return nil
+		}
+		if hc := res.Container.HostConfig; hc != nil {
+			for _, bindings := range hc.PortBindings {
+				for _, b := range bindings {
+					if b.HostIP.IsLoopback() {
+						cmd.PrintErrln("warning: the platform accepts connections from this machine only (it was started before any host was added);\n" +
+							"         restart it so remote agents can push: envforge platform down && envforge platform up")
+						return nil
+					}
+				}
+			}
+		}
+		return nil
+	})
 }
 
 func loadHosts() (*host.Registry, error) {

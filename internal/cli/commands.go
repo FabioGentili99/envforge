@@ -17,6 +17,7 @@ import (
 
 	"github.com/FabioGentili99/envforge/internal/executor"
 	"github.com/FabioGentili99/envforge/internal/host"
+	"github.com/FabioGentili99/envforge/internal/monitor"
 	"github.com/FabioGentili99/envforge/internal/placement"
 	"github.com/FabioGentili99/envforge/internal/planner"
 	"github.com/FabioGentili99/envforge/internal/platform"
@@ -440,8 +441,12 @@ type upOptions struct {
 
 // runUp creates an environment and records it in the state database.
 func runUp(cmd *cobra.Command, s *spec.Spec, file string, o upOptions) error {
-	specPath, _ := filepath.Abs(file)
-	specContent, _ := os.ReadFile(file)
+	var specPath string
+	var specContent []byte
+	if file != "" { // generated specs (host agents) have no file
+		specPath, _ = filepath.Abs(file)
+		specContent, _ = os.ReadFile(file)
+	}
 	st := openState(cmd)
 	if st != nil {
 		defer st.Close()
@@ -459,6 +464,14 @@ func runUp(cmd *cobra.Command, s *spec.Spec, file string, o upOptions) error {
 		err := ex.Up(cmd.Context(), s)
 		if started { // a refused up (environment already exists) changes nothing
 			record(cmd, st, func(st *state.Store) error { return st.UpFinished(s.Name, time.Since(start), err) })
+		}
+		if err == nil {
+			// Let each remote host's agent scrape this environment's nodes there.
+			for h, d := range ex.Remote {
+				if _, aerr := monitor.AttachAgent(cmd.Context(), d, s.Name, h); aerr != nil {
+					cmd.PrintErrf("warning: the agent on %s won't scrape %s: %v\n", h, s.Name, aerr)
+				}
+			}
 		}
 		return err
 	})

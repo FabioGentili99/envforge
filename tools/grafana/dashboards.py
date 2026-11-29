@@ -231,6 +231,10 @@ def environment():
          desc="Per-node disk I/O needs blkio cgroup statistics, which Docker Desktop's VM does not provide; on Linux hosts cAdvisor reports them.")
     d.ts("CPU by environment", [('sum by (env) (rate(container_cpu_usage_seconds_total{env!=""}[$__rate_interval]))', "{{env}}")],
          unit="short", w=6, h=7, desc="All environments, including the platform itself.")
+    d.ts("Host temperature", [("max by (host) (node_thermal_zone_temp)", "{{host}}")], unit="celsius", h=7,
+         desc="From remote hosts' agents (envforge host bootstrap). Raspberry Pis throttle the CPU from about 80 °C. Docker Desktop's VM has no sensors.")
+    d.ts("Host CPU frequency", [("avg by (host) (node_cpu_scaling_frequency_hertz)", "{{host}}")], unit="hertz", h=7,
+         desc="A frequency that drops under load means the host throttles (heat or power supply on a Pi).")
 
     d.row("Service metrics")
     svc = d.table("Scrape targets", [

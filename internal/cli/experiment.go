@@ -10,8 +10,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/FabioGentili99/envforge/internal/chaos"
+	"github.com/FabioGentili99/envforge/internal/executor"
 	"github.com/FabioGentili99/envforge/internal/experiment"
-	"github.com/FabioGentili99/envforge/internal/host"
 	"github.com/FabioGentili99/envforge/internal/monitor"
 	"github.com/FabioGentili99/envforge/internal/platform"
 	"github.com/FabioGentili99/envforge/internal/state"
@@ -76,8 +76,8 @@ func newExperimentRunCmd(opts *options) *cobra.Command {
 			if _, err := prom.Value(cmd.Context(), "vector(1)"); err != nil {
 				return fmt.Errorf("%w (experiments need the platform: envforge platform up)", err)
 			}
-			return withDocker(cmd.Context(), func(d host.Docker) error {
-				r := &experiment.Runner{Prom: prom, Chaos: &chaos.Chaos{Docker: d}, Out: cmd.OutOrStdout()}
+			return withExecutor(cmd, envHosts(cmd, opts, env), func(ex *executor.Executor) error {
+				r := &experiment.Runner{Prom: prom, Chaos: &chaos.Chaos{Docker: ex.Docker, Remote: ex.Remote}, Out: cmd.OutOrStdout()}
 				rep, runErr := r.Run(cmd.Context(), e, env)
 				if rep != nil && rep.Result != "" {
 					printReport(cmd, rep)

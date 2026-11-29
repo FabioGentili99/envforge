@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -36,6 +37,15 @@ func newPlatformUpCmd() *cobra.Command {
 		Short: "Start the monitoring platform",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			reg, err := loadHosts()
+			if err != nil {
+				return err
+			}
+			if len(reg.Hosts) > 0 {
+				// Remote hosts' agents push metrics and logs here (ADR-0041).
+				os.Setenv("ENVFORGE_PLATFORM_BIND", "0.0.0.0")
+				cmd.Println("Remote hosts are registered: Prometheus (9090) and Loki (3100) accept pushes from the LAN; Grafana stays on localhost.")
+			}
 			s, dir, err := platform.Load()
 			if err != nil {
 				return err

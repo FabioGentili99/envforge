@@ -1,0 +1,154 @@
+// envforge host agent (ADR-0041): one Alloy per remote host collects everything and pushes it to
+// the platform on the machine running envforge. Placeholders are filled in by `envforge host bootstrap`:
+//   __HOST__  this host's name in hosts.yaml      __PUSH__  where this host reaches the platform
+
+// ---- Container metrics (embedded cAdvisor) ----
+prometheus.exporter.cadvisor "containers" {
+  docker_host                  = "unix:///var/run/docker.sock"
+  docker_only                  = true
+  store_container_labels       = false
+  allowlisted_container_labels = ["envforge.env", "envforge.node"]
+  enabled_metrics              = ["cpu", "memory", "network", "diskIO"]
+  storage_duration             = "1m"
+}
+
+prometheus.scrape "containers" {
+  targets         = prometheus.exporter.cadvisor.containers.targets
+  job_name        = "cadvisor"
+  scrape_interval = "10s"
+  forward_to      = [prometheus.relabel.containers.receiver]
+}
+
+// The same env/node labels as on the platform's own cAdvisor job.
+prometheus.relabel "containers" {
+  forward_to = [prometheus.remote_write.platform.receiver]
+  rule {
+    source_labels = ["container_label_envforge_env"]
+    target_label  = "env"
+  }
+  rule {
+    source_labels = ["container_label_envforge_node"]
+    target_label  = "node"
+  }
+  rule {
+    action = "labeldrop"
+    regex  = "container_label_.*"
+  }
+}
+
+// ---- Host metrics (embedded node_exporter): CPU, memory, disk, temperature, CPU frequency ----
+prometheus.exporter.unix "host" {
+  procfs_path = "/host/proc"
+  sysfs_path  = "/sys"
+  rootfs_path = "/rootfs"
+}
+
+prometheus.scrape "host" {
+  targets         = prometheus.exporter.unix.host.targets
+  job_name        = "node"
+  scrape_interval = "10s"
+  forward_to      = [prometheus.remote_write.platform.receiver]
+}
+
+// ---- Service metrics of nodes on this host (`metrics:` in the spec, ADR-0031) ----
+discovery.docker "envforge" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "2s"
+  filter {
+    name   = "label"
+    values = ["envforge.managed=true"]
+  }
+}
+
+discovery.relabel "metrics" {
+  targets = discovery.docker.envforge.targets
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_metrics_port"]
+    regex         = ".+"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_network_ip", "__meta_docker_container_label_envforge_metrics_port"]
+    separator     = ":"
+    target_label  = "__address__"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_metrics_path"]
+    target_label  = "__metrics_path__"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_env"]
+    target_label  = "env"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_node"]
+    target_label  = "node"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_env", "__meta_docker_container_label_envforge_node"]
+    separator     = "/"
+    target_label  = "instance"
+  }
+}
+
+prometheus.scrape "services" {
+  targets         = discovery.relabel.metrics.output
+  job_name        = "services"
+  scrape_interval = "10s"
+  forward_to      = [prometheus.remote_write.platform.receiver]
+}
+
+prometheus.remote_write "platform" {
+  external_labels = { host = "__HOST__" }
+  endpoint {
+    url = "http://__PUSH__:9090/api/v1/write"
+  }
+}
+
+// ---- Logs of every envforge container on this host ----
+discovery.relabel "logs" {
+  targets = []
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_env"]
+    target_label  = "env"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_node"]
+    target_label  = "node"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_log_stream"]
+    target_label  = "stream"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_chaos"]
+    target_label  = "chaos"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_chaos", "__meta_docker_container_label_envforge_chaos_target"]
+    separator     = "-"
+    regex         = "(.+-.+)"
+    replacement   = "chaos-${1}"
+    target_label  = "node"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_env", "__meta_docker_container_label_envforge_node"]
+    separator     = "/"
+    target_label  = "service_name"
+  }
+}
+
+loki.source.docker "envforge" {
+  host             = "unix:///var/run/docker.sock"
+  targets          = discovery.docker.envforge.targets
+  relabel_rules    = discovery.relabel.logs.rules
+  refresh_interval = "2s"
+  labels           = { host = "__HOST__" }
+  forward_to       = [loki.write.platform.receiver]
+}
+
+loki.write "platform" {
+  endpoint {
+    url = "http://__PUSH__:3100/loki/api/v1/push"
+  }
+}

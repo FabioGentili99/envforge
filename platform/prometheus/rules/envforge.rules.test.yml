@@ -147,3 +147,19 @@ tests:
             exp_annotations:
               summary: "Docker host local: /var/lib has less than 10% free"
               description: "Free space with `envforge doctor --fix --images` and `docker system prune`."
+
+  # A hot Pi fires; the alert names the host.
+  - interval: 30s
+    input_series:
+      - series: 'node_thermal_zone_temp{host="pi1", zone="0", type="cpu-thermal"}'
+        values: "78+0x20"
+      - series: 'node_thermal_zone_temp{host="pi2", zone="0", type="cpu-thermal"}'
+        values: "55+0x20"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: HostTemperatureHigh
+        exp_alerts:
+          - exp_labels: { host: pi1, severity: warning }
+            exp_annotations:
+              summary: "Host pi1 is at 78 °C"
+              description: "Close to the throttling point of a Raspberry Pi (about 80 °C): expect slower nodes. Improve cooling, or lighten the host's load."

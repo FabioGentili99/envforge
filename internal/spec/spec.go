@@ -46,7 +46,10 @@ type Node struct {
 	// Origin records the catalog service a node was expanded from, e.g.
 	// "postgres 17". Set by the catalog, not part of the YAML.
 	Origin string `yaml:"-"`
-	// Command overrides the image's default command.
+	// Entrypoint overrides the image's entrypoint, e.g. [sh, -c] for images
+	// whose entrypoint is the program itself.
+	Entrypoint []string `yaml:"entrypoint,omitempty"`
+	// Command overrides the image's default command (the entrypoint's arguments).
 	Command []string `yaml:"command,omitempty"`
 	// Env holds environment variables passed to the container.
 	Env map[string]string `yaml:"env,omitempty"`
@@ -108,6 +111,7 @@ func (m Metrics) PathOrDefault() string {
 func (n Node) Clone() Node {
 	c := n
 	c.Command = slices.Clone(n.Command)
+	c.Entrypoint = slices.Clone(n.Entrypoint)
 	c.Env = maps.Clone(n.Env)
 	c.Params = maps.Clone(n.Params)
 	c.DependsOn = slices.Clone(n.DependsOn)

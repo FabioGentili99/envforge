@@ -1229,19 +1229,121 @@
     },
     {
       "id": 22,
+      "type": "timeseries",
+      "title": "Host temperature",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 51,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (host) (node_thermal_zone_temp)",
+          "legendFormat": "{{host}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "From remote hosts' agents (envforge host bootstrap). Raspberry Pis throttle the CPU from about 80 \u00b0C. Docker Desktop's VM has no sensors."
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "Host CPU frequency",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 51,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "avg by (host) (node_cpu_scaling_frequency_hertz)",
+          "legendFormat": "{{host}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "hertz",
+          "custom": {
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "A frequency that drops under load means the host throttles (heat or power supply on a Pi)."
+    },
+    {
+      "id": 24,
       "type": "row",
       "title": "Service metrics",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 51,
+        "y": 58,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 23,
+      "id": 25,
       "type": "table",
       "title": "Scrape targets",
       "datasource": {
@@ -1250,7 +1352,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 52,
+        "y": 59,
         "w": 24,
         "h": 6
       },
@@ -1387,20 +1489,20 @@
       ]
     },
     {
-      "id": 24,
+      "id": 26,
       "type": "row",
       "title": "Logs",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 58,
+        "y": 65,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 25,
+      "id": 27,
       "type": "timeseries",
       "title": "Log lines",
       "datasource": {
@@ -1409,7 +1511,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 59,
+        "y": 66,
         "w": 12,
         "h": 7
       },
@@ -1447,7 +1549,7 @@
       "description": "Log lines per node, from Loki. A sudden burst often marks a problem."
     },
     {
-      "id": 26,
+      "id": 28,
       "type": "timeseries",
       "title": "Error lines",
       "datasource": {
@@ -1456,7 +1558,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 59,
+        "y": 66,
         "w": 12,
         "h": 7
       },
@@ -1494,7 +1596,7 @@
       "description": "Lines Loki classified as error, fatal or critical (detected from the log format and keywords)."
     },
     {
-      "id": 27,
+      "id": 29,
       "type": "logs",
       "title": "Logs",
       "datasource": {
@@ -1503,7 +1605,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 66,
+        "y": 73,
         "w": 24,
         "h": 14
       },

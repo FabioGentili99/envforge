@@ -17,7 +17,10 @@ These files are embedded in the binary and copied to `~/.envforge/platform/` on 
 | Alertmanager | Groups and inhibits alerts from the [rules](prometheus/rules); sends nothing, read by `envforge alerts` | http://localhost:9093 |
 | Grafana | Dashboards, provisioned from [grafana/dashboards](grafana/dashboards) | http://localhost:3000 |
 
-The local image registry comes with multi-host support (Phase 4).
+Remote hosts run an agent (`envforge host bootstrap <host>`, [ADR-0041](../docs/adr/0041-host-agents.md)): one Alloy
+from [agent/config.alloy](agent/config.alloy) that pushes container and host metrics, service metrics and logs here.
+When hosts are registered, `platform up` publishes Prometheus and Loki on the LAN so agents can push; Grafana
+stays on localhost.
 
 | Path | Content |
 |---|---|

@@ -52,3 +52,9 @@ With a real Pi on the LAN, neither address is needed.
 repository's folder, and a public GitHub repository fetched by `fake-pi` itself (ADR-0040). The
 sensor then sends readings to Kafka on Docker Desktop. To try the fallback for hosts without buildx:
 `docker exec fake-pi mv /usr/local/libexec/docker/cli-plugins/docker-buildx /tmp/`.
+
+## The agent
+
+`envforge platform up` (it binds to the LAN once a host is registered), then
+`envforge host bootstrap fake-pi`: the stand-in's container and host metrics, its nodes' `/metrics`
+and their logs reach the platform with `host="fake-pi"`. Chaos faults work on its nodes too.

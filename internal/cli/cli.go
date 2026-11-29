@@ -84,6 +84,9 @@ func loadSpec(opts *options) (*spec.Spec, error) {
 	if s.Name == platform.Name {
 		return nil, fmt.Errorf("%s: the environment name %q is reserved for `envforge platform`", opts.file, platform.Name)
 	}
+	if platform.IsAgentEnv(s.Name) {
+		return nil, fmt.Errorf("%s: environment names starting with %q are reserved for host agents (envforge host bootstrap)", opts.file, platform.AgentPrefix)
+	}
 	cat, err := catalog.Load(catalog.DefaultUserDir())
 	if err != nil {
 		return nil, err

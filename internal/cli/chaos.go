@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/FabioGentili99/envforge/internal/chaos"
-	"github.com/FabioGentili99/envforge/internal/host"
+	"github.com/FabioGentili99/envforge/internal/executor"
 	"github.com/FabioGentili99/envforge/internal/spec"
 	"github.com/FabioGentili99/envforge/internal/state"
 )
@@ -42,8 +42,8 @@ func runChaos(cmd *cobra.Command, opts *options, fn func(c *chaos.Chaos, env str
 	if err != nil {
 		return err
 	}
-	return withDocker(cmd.Context(), func(d host.Docker) error {
-		detail, err := fn(&chaos.Chaos{Docker: d, Out: cmd.OutOrStdout()}, env)
+	return withExecutor(cmd, envHosts(cmd, opts, env), func(ex *executor.Executor) error {
+		detail, err := fn(&chaos.Chaos{Docker: ex.Docker, Remote: ex.Remote, Out: cmd.OutOrStdout()}, env)
 		if err != nil {
 			return err
 		}
@@ -289,8 +289,12 @@ func newChaosListCmd(opts *options) *cobra.Command {
 					return fmt.Errorf("%w (or pass --all)", err)
 				}
 			}
-			return withDocker(cmd.Context(), func(d host.Docker) error {
-				faults, err := (&chaos.Chaos{Docker: d}).List(cmd.Context(), env)
+			var remote []string
+			if env != "" {
+				remote = envHosts(cmd, opts, env)
+			}
+			return withExecutor(cmd, remote, func(ex *executor.Executor) error {
+				faults, err := (&chaos.Chaos{Docker: ex.Docker, Remote: ex.Remote}).List(cmd.Context(), env)
 				if err != nil {
 					return err
 				}

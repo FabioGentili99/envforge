@@ -133,6 +133,9 @@ func merge(base, user spec.Node) spec.Node {
 	if len(user.Command) > 0 {
 		out.Command = user.Command
 	}
+	if len(user.Entrypoint) > 0 {
+		out.Entrypoint = user.Entrypoint
+	}
 	if user.Healthcheck != nil {
 		out.Healthcheck = user.Healthcheck
 	}

@@ -88,6 +88,7 @@ Remote hosts (Raspberry Pis) over SSH, in progress (Phase 4):
 ```sh
 ./bin/envforge host add pi1 pi@192.168.1.61 pi@192.168.1.60   # Ethernet first, Wi-Fi as fallback
 ./bin/envforge host check pi1                                    # Docker, arm64, memory, cgroup version
+./bin/envforge host bootstrap pi1                                # metrics, logs and temperature on the dashboards
 ```
 
 ## Documentation

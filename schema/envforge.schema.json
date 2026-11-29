@@ -116,6 +116,12 @@
         },
         "healthcheck": { "$ref": "#/$defs/healthcheck" },
         "metrics": { "$ref": "#/$defs/metrics" },
+        "entrypoint": {
+          "description": "Overrides the image's entrypoint; command then gives its arguments. E.g. [sh, -c] when the image's entrypoint is the program itself.",
+          "type": "array",
+          "items": { "type": "string" },
+          "examples": [["sh", "-c"]]
+        },
         "host": {
           "description": "Where the node runs: \"local\" (default, the machine running envforge) or a host registered with `envforge host add`, e.g. a Raspberry Pi. Nodes on remote hosts need resources.memory; nodes reached from another host must publish their ports with the same number (\"9092:9092\").",
           "type": "string",

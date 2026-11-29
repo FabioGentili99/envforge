@@ -97,6 +97,16 @@ groups:
           summary: "Docker host {{ $labels.host }} has {{ $value | humanizePercentage }} of its memory in use"
           description: "On Docker Desktop this is the VM; raise its memory in Settings > Resources or stop an environment."
 
+      # Raspberry Pis throttle the CPU from about 80 °C (reported by remote hosts' agents).
+      - alert: HostTemperatureHigh
+        expr: max by (host) (node_thermal_zone_temp) > 75
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host {{ $labels.host }} is at {{ $value | humanize }} °C"
+          description: "Close to the throttling point of a Raspberry Pi (about 80 °C): expect slower nodes. Improve cooling, or lighten the host's load."
+
       - alert: HostDiskAlmostFull
         # Writable local filesystems only: on Docker Desktop, 9p mounts are Windows drives.
         expr: |

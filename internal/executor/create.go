@@ -58,6 +58,7 @@ func (e *Executor) createNode(ctx context.Context, s *spec.Spec, netID string, n
 		Name: ContainerName(env, n.Name),
 		Config: &container.Config{
 			Image:        s.ImageRef(n),
+			Entrypoint:   n.Entrypoint,
 			Cmd:          n.Command,
 			Env:          envList(vars),
 			Hostname:     n.Name,

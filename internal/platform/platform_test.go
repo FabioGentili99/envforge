@@ -138,3 +138,29 @@ func TestDashboardURL(t *testing.T) {
 		t.Errorf("DashboardURL = %q", got)
 	}
 }
+
+func TestAgentSpec(t *testing.T) {
+	s, err := AgentSpec("pi1", "192.168.1.10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Name != "agents-pi1" || !IsAgentEnv(s.Name) || len(s.Nodes) != 1 {
+		t.Fatalf("spec = %+v", s)
+	}
+	n := s.Nodes[0]
+	if n.Host != "pi1" || n.Resources.Memory != AgentMemory || n.Entrypoint[0] != "/bin/sh" {
+		t.Errorf("node = %+v", n)
+	}
+	cfg := n.Env["ENVFORGE_ALLOY_CONFIG"]
+	for _, want := range []string{`url = "http://192.168.1.10:9090/api/v1/write"`, `url = "http://192.168.1.10:3100/loki/api/v1/push"`, `host = "pi1"`} {
+		if !strings.Contains(cfg, want) {
+			t.Errorf("config lacks %s", want)
+		}
+	}
+	if strings.Contains(cfg, "__HOST__") || strings.Contains(cfg, "__PUSH__") {
+		t.Error("placeholders left in the config")
+	}
+	if AgentContainer("pi1") != "agents-pi1-alloy" {
+		t.Errorf("container = %s", AgentContainer("pi1"))
+	}
+}

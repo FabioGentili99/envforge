@@ -111,6 +111,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that host over ssh, natively for its platform: a local context is streamed as a tar archive (honouring
   `.dockerignore`), a git repository is fetched by the host. Uses buildx when the host has it, otherwise the
   legacy `docker build`; `host check` reports which.
+- Host agents (ADR-0041): `envforge host bootstrap|unbootstrap <host>` runs one Grafana Alloy per remote host
+  (environment `agents-<host>`) with embedded cAdvisor and node_exporter; it scrapes the host's `metrics:`
+  endpoints, ships logs, and pushes everything to the platform with a `host` label. `platform up` publishes
+  Prometheus and Loki on the LAN when hosts are registered.
+- Dashboard panels "Host temperature" and "Host CPU frequency"; alert `HostTemperatureHigh`.
+- Chaos faults work on nodes of remote hosts; `stress` uses `--neighbor` automatically on cgroup v2 hosts;
+  partitions across hosts are refused for now.
+- Spec field `entrypoint` (overrides the image's entrypoint).
 - `examples/etl-pipeline`: the processor survives losing its partitions during a commit (found with
   `chaos pause`) and counts it in `etl_commit_failures_total`.
 
@@ -119,7 +127,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dependency order before removing them, so consumers can commit and leave their groups (ADR-0030).
   The rollback of a failed `up` still kills immediately.
 - The `examples/etl-pipeline` processor uses a 10s Kafka session timeout.
-- The environment name `platform` is reserved.
+- The environment name `platform` is reserved, and so are names starting with `agents-`.
 - Host ports must be unique per host instead of per environment.
 - Catalog kafka: the health check is a TCP check (`nc -z`); the Kafka CLI started a JVM every 3s, which
   throttled the broker in 20-30% of periods. Kafka is healthy in ~8s instead of ~17s.

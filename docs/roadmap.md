@@ -47,7 +47,7 @@ No Pi is on the LAN yet: steps 1-5 are tested against [test/remote-host](../test
 - [x] Placement: `host:` on nodes, static checks (registered host, memory declared, per-host ports, same-number ports for cross-host dependencies), memory budget per host in `plan`/`up` ([ADR-0038](adr/0038-node-placement.md))
 - [x] Multi-host `up/down/status/logs/exec`: a client per host routed by `envforge.host` labels, per-host networks and volumes, port-routed names via `extra_hosts`, `ENVFORGE_*` variables, `down --env` without the spec, remote `exec` over ssh ([ADR-0039](adr/0039-multi-host-environments.md))
 - [x] Images for remote hosts: pulled by the host (multi-arch); `build:` nodes built natively on their host over ssh (context streamed as tar, git fetched by the host; buildx or legacy builder) ([ADR-0040](adr/0040-build-on-the-target-host.md), supersedes ADR-0007)
-- [ ] Host agents: cAdvisor, node_exporter, Alloy on each host, pushing to the PC's platform; Pi temperature/throttling; chaos on remote hosts
+- [x] Host agents: `host bootstrap|unbootstrap`, one Alloy per host (embedded cAdvisor + node_exporter, service metrics, logs) pushing to the platform; temperature and CPU frequency panels, HostTemperatureHigh; chaos on remote nodes (`stress --neighbor` on cgroup v2) ([ADR-0041](adr/0041-host-agents.md))
 - [ ] Validation on a real Raspberry Pi 3B (Wi-Fi and Ethernet)
 
 ## Ideas (unscheduled)

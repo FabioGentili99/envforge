@@ -23,6 +23,7 @@ nodes:
       RATE: "5"
     healthcheck:
       cmd: test -f /tmp/healthy
+    metrics: { port: 8000 }           # scraped by the host's agent (envforge host bootstrap)
     resources: { memory: 128Mi }
   - name: welcome
     build:

@@ -13,6 +13,7 @@ import (
 	dnetwork "github.com/moby/moby/api/types/network"
 
 	"github.com/FabioGentili99/envforge/internal/dockertest"
+	"github.com/FabioGentili99/envforge/internal/host"
 	"github.com/FabioGentili99/envforge/internal/labels"
 )
 
@@ -260,5 +261,46 @@ func TestStressRunsInsideTheNodesCgroup(t *testing.T) {
 	}
 	if _, err := c.Stress(ctx, "etl", "kafka", StressOptions{}); err == nil {
 		t.Error("stress without cpu or memory must be refused")
+	}
+}
+
+// A fault on a node of a remote host runs on that host (ADR-0041).
+func TestFaultsOnRemoteNodesRunOnTheirHost(t *testing.T) {
+	c, local := setup(t)
+	pi := dockertest.New()
+	sensor := labels.ForNode("etl", "sensor")
+	sensor[labels.Host] = "pi1"
+	pi.Containers = append(pi.Containers, container.Summary{ID: "etl-sensor", Labels: sensor, State: container.StateRunning})
+	c.Remote = map[string]host.Docker{"pi1": pi}
+	pi.Logs[HelperName("etl", Latency, "sensor")] = "envforge-chaos injected latency\n"
+
+	if _, err := c.Latency(context.Background(), "etl", "sensor", LatencyOptions{Delay: time.Second}); err != nil {
+		t.Fatal(err)
+	}
+	h, onPi := pi.Created["etl-chaos-latency-sensor"]
+	if !onPi || h.HostConfig.NetworkMode != "container:etl-sensor" || h.Config.Labels[labels.Host] != "pi1" {
+		t.Fatalf("helper on pi1: %v, %+v", onPi, h.HostConfig)
+	}
+	if _, onLocal := local.Created["etl-chaos-latency-sensor"]; onLocal {
+		t.Error("the helper must not run on the local host")
+	}
+	r, err := c.Heal(context.Background(), "etl", "")
+	if err != nil || len(r.Reverted) != 1 || pi.EventIndex("stop:etl-chaos-latency-sensor") < 0 {
+		t.Errorf("heal = %+v, %v", r, err)
+	}
+}
+
+func TestPartitionAcrossHostsIsRefused(t *testing.T) {
+	c, f := setup(t)
+	withIPs(f)
+	pi := dockertest.New()
+	sensor := labels.ForNode("etl", "sensor")
+	sensor[labels.Host] = "pi1"
+	pi.Containers = append(pi.Containers, container.Summary{ID: "etl-sensor", Labels: sensor, State: container.StateRunning,
+		NetworkSettings: &container.NetworkSettingsSummary{Networks: map[string]*dnetwork.EndpointSettings{"envforge-etl": {IPAddress: netip.MustParseAddr("172.18.0.2")}}}})
+	c.Remote = map[string]host.Docker{"pi1": pi}
+	_, err := c.Partition(context.Background(), "etl", []string{"sensor"}, []string{"kafka"}, 0)
+	if err == nil || !strings.Contains(err.Error(), "different hosts") {
+		t.Errorf("err = %v", err)
 	}
 }
