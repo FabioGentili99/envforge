@@ -12,6 +12,8 @@ const (
 	Env = "envforge.env"
 	// Node holds the node name (containers only).
 	Node = "envforge.node"
+	// Host holds the host a container runs on ("local" or a registered remote host).
+	Host = "envforge.host"
 	// DependsOn holds the comma-separated dependencies of a node (containers
 	// only), so `down` can stop dependents first without the spec.
 	DependsOn = "envforge.depends-on"

@@ -43,3 +43,4 @@ ADRs are never deleted. Superseded ones are marked as such.
 | [0036](0036-experiments-as-code.md) | Chaos experiments as code | Accepted |
 | [0037](0037-remote-hosts.md) | Remote hosts: registry, SSH transport, fallback addresses | Accepted |
 | [0038](0038-node-placement.md) | Node placement: `host:`, memory budgets and cross-host port rules | Accepted |
+| [0039](0039-multi-host-environments.md) | Multi-host environments: per-host clients, labels and port-routed names | Accepted |

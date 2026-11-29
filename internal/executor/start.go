@@ -44,7 +44,7 @@ func (e *Executor) startAll(ctx context.Context, s *spec.Spec, ids map[string]st
 			if len(n.DependsOn) > 0 {
 				e.logf("  %s: dependencies ready (%s)\n", n.Name, strings.Join(n.DependsOn, ", "))
 			}
-			if _, err := e.Docker.ContainerStart(gctx, ids[n.Name], client.ContainerStartOptions{}); err != nil {
+			if _, err := e.forID(ids[n.Name]).ContainerStart(gctx, ids[n.Name], client.ContainerStartOptions{}); err != nil {
 				return fmt.Errorf("start node %s: %w", n.Name, err)
 			}
 			if err := e.waitReady(gctx, n.Name, ids[n.Name]); err != nil {
@@ -74,7 +74,7 @@ func (e *Executor) waitReady(ctx context.Context, node, id string) error {
 	announced := false
 
 	for {
-		res, err := e.Docker.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
+		res, err := e.forID(id).ContainerInspect(ctx, id, client.ContainerInspectOptions{})
 		if err != nil {
 			return fmt.Errorf("inspect node %s: %w", node, err)
 		}

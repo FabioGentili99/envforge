@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/image"
@@ -56,6 +57,9 @@ func (l *Live) NotRunning() []string {
 func (l *Live) Missing(expected []string) []string {
 	var out []string
 	for _, name := range expected {
+		if strings.Contains(name, "@") {
+			continue // a node on a remote host ("sensor@pi1"): not visible from here
+		}
 		if !slices.ContainsFunc(l.Nodes, func(s NodeState) bool { return s.Node == name }) {
 			out = append(out, name)
 		}

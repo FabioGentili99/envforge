@@ -20,12 +20,20 @@ import (
 type Connection struct {
 	*client.Client
 	Target string // e.g. "pi@192.168.1.60"
+	// Address is the network address of that target (e.g. "192.168.1.60" or
+	// "raspberrypi.local"): where the host's published ports can be reached.
+	Address string
 }
 
 // SSHArgs returns the ssh command line that runs `docker system dial-stdio` on
 // the target: the same mechanism the Docker CLI uses for ssh:// hosts. The
 // remote end needs only sshd and the docker CLI, no envforge agent (ADR-0008).
 func SSHArgs(t Target, identityFile string) []string {
+	return append(sshOptions(t, identityFile), "-T", t.User+"@"+t.Address, "--", "docker", "system", "dial-stdio")
+}
+
+// sshOptions are the options shared by every ssh invocation of envforge.
+func sshOptions(t Target, identityFile string) []string {
 	args := []string{
 		"-o", "BatchMode=yes", // never prompt: fail instead
 		"-o", "ConnectTimeout=5",
@@ -38,7 +46,7 @@ func SSHArgs(t Target, identityFile string) []string {
 	if identityFile != "" {
 		args = append(args, "-i", identityFile)
 	}
-	return append(args, "-T", t.User+"@"+t.Address, "--", "docker", "system", "dial-stdio")
+	return args
 }
 
 // ConnectRemote returns a Docker client for the host, trying its ssh targets
@@ -78,7 +86,7 @@ func ConnectRemote(ctx context.Context, h Host) (*Connection, error) {
 			errs = append(errs, fmt.Errorf("%s: %w", raw, err))
 			continue
 		}
-		return &Connection{Client: c, Target: raw}, nil
+		return &Connection{Client: c, Target: raw, Address: t.Address}, nil
 	}
 	return nil, fmt.Errorf("host %s is not reachable: %w", h.Name, errors.Join(errs...))
 }
@@ -194,4 +202,30 @@ func (b *tailBuffer) String() string {
 func lastLine(s string) string {
 	lines := strings.Split(strings.TrimSpace(s), "\n")
 	return strings.TrimSpace(lines[len(lines)-1])
+}
+
+// ExecArgs returns ssh arguments that run a command on the target, with a
+// terminal when tty is set (for interactive `envforge exec`).
+func ExecArgs(t Target, identityFile string, tty bool, remoteCmd []string) []string {
+	args := sshOptions(t, identityFile)
+	if tty {
+		args = append(args, "-t")
+	} else {
+		args = append(args, "-T")
+	}
+	// ssh joins the remote command into one string that the remote shell parses
+	// again: quote every argument, or spaces and $VARS would be split and expanded.
+	quoted := make([]string, len(remoteCmd))
+	for i, a := range remoteCmd {
+		quoted[i] = shellQuote(a)
+	}
+	return append(args, t.User+"@"+t.Address, "--", strings.Join(quoted, " "))
+}
+
+// shellQuote quotes s for a POSIX shell: 'it'\''s' for it's.
+func shellQuote(s string) string {
+	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./=:@,+") == "" {
+		return s // nothing the shell would interpret
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

@@ -33,19 +33,40 @@ func (e *Executor) createNode(ctx context.Context, s *spec.Spec, netID string, n
 	if err != nil {
 		return "", err
 	}
+	d, err := e.client(n.HostName())
+	if err != nil {
+		return "", err
+	}
+	vars := n.Env
+	var extraHosts []string
+	if multiHost(s) {
+		// Port-routed networking (ADR-0009): names of nodes on other hosts resolve
+		// to those hosts, and a node learns where it is reachable from elsewhere.
+		if extraHosts, err = e.extraHosts(s, n); err != nil {
+			return "", err
+		}
+		vars = maps.Clone(n.Env)
+		if vars == nil {
+			vars = map[string]string{}
+		}
+		vars["ENVFORGE_NODE_NAME"] = n.Name
+		vars["ENVFORGE_HOST"] = n.HostName()
+		vars["ENVFORGE_HOST_IP"] = e.Addresses[n.HostName()]
+	}
 
-	res, err := e.Docker.ContainerCreate(ctx, client.ContainerCreateOptions{
+	res, err := d.ContainerCreate(ctx, client.ContainerCreateOptions{
 		Name: ContainerName(env, n.Name),
 		Config: &container.Config{
 			Image:        s.ImageRef(n),
 			Cmd:          n.Command,
-			Env:          envList(n.Env),
+			Env:          envList(vars),
 			Hostname:     n.Name,
 			Labels:       nodeLabels(env, n),
 			ExposedPorts: exposed,
 			Healthcheck:  healthConfig(n.Healthcheck),
 		},
 		HostConfig: &container.HostConfig{
+			ExtraHosts:   extraHosts,
 			PortBindings: bindings,
 			Mounts:       mounts(env, vms),
 			Resources: container.Resources{
@@ -61,8 +82,9 @@ func (e *Executor) createNode(ctx context.Context, s *spec.Spec, netID string, n
 		},
 	})
 	if err != nil {
-		return "", fmt.Errorf("create node %s: %w", n.Name, err)
+		return "", fmt.Errorf("create node %s%s: %w", n.Name, onHost(n.HostName()), err)
 	}
+	e.remember(res.ID, d)
 	return res.ID, nil
 }
 
@@ -70,6 +92,7 @@ func (e *Executor) createNode(ctx context.Context, s *spec.Spec, netID string, n
 // dependencies so that Down can stop nodes in reverse dependency order.
 func nodeLabels(env string, n spec.Node) map[string]string {
 	l := labels.ForNode(env, n.Name)
+	l[labels.Host] = n.HostName()
 	if len(n.DependsOn) > 0 {
 		l[labels.DependsOn] = strings.Join(n.DependsOn, ",")
 	}

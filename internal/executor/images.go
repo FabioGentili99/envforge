@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/FabioGentili99/envforge/internal/build"
+	"github.com/FabioGentili99/envforge/internal/host"
 	"github.com/FabioGentili99/envforge/internal/labels"
 	"github.com/FabioGentili99/envforge/internal/spec"
 )
@@ -31,33 +32,48 @@ func (e *Executor) prepareImages(ctx context.Context, s *spec.Spec) error {
 	return g.Wait()
 }
 
-// pullImages pulls missing images of non-build nodes (bounded by pullConcurrency).
+// pullImages pulls missing images of non-build nodes on the hosts that run
+// them (bounded by pullConcurrency). A remote daemon pulls the variant of a
+// multi-arch image for its own platform, e.g. linux/arm64 on a Pi.
 func (e *Executor) pullImages(ctx context.Context, s *spec.Spec) error {
-	var images []string
+	type pull struct{ host, image string }
+	var pulls []pull
 	for _, n := range s.Nodes {
-		if n.Build == nil && !slices.Contains(images, n.Image) {
-			images = append(images, n.Image)
+		p := pull{n.HostName(), n.Image}
+		if n.Build == nil && !slices.Contains(pulls, p) {
+			pulls = append(pulls, p)
 		}
 	}
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(pullConcurrency)
-	for _, img := range images {
-		g.Go(func() error { return e.EnsureImage(gctx, img) })
+	for _, p := range pulls {
+		g.Go(func() error {
+			d, err := e.client(p.host)
+			if err != nil {
+				return err
+			}
+			return e.ensureImageOn(gctx, d, p.host, p.image)
+		})
 	}
 	return g.Wait()
 }
 
 // EnsureImage pulls the image unless it is already present locally.
 func (e *Executor) EnsureImage(ctx context.Context, ref string) error {
-	_, err := e.Docker.ImageInspect(ctx, ref)
+	return e.ensureImageOn(ctx, e.Docker, spec.LocalHost, ref)
+}
+
+// ensureImageOn pulls the image on a host unless it is already there.
+func (e *Executor) ensureImageOn(ctx context.Context, d host.Docker, hostName, ref string) error {
+	_, err := d.ImageInspect(ctx, ref)
 	if err == nil {
 		return nil
 	}
 	if !cerrdefs.IsNotFound(err) {
 		return fmt.Errorf("inspect image %s: %w", ref, err)
 	}
-	e.logf("… pulling %s\n", ref)
-	resp, err := e.Docker.ImagePull(ctx, ref, client.ImagePullOptions{})
+	e.logf("… pulling %s%s\n", ref, onHost(hostName))
+	resp, err := d.ImagePull(ctx, ref, client.ImagePullOptions{})
 	if err != nil {
 		return fmt.Errorf("pull image %s: %w", ref, err)
 	}
@@ -65,7 +81,7 @@ func (e *Executor) EnsureImage(ctx context.Context, ref string) error {
 	if err := resp.Wait(ctx); err != nil {
 		return fmt.Errorf("pull image %s: %w", ref, err)
 	}
-	e.logf("✓ pulled %s\n", ref)
+	e.logf("✓ pulled %s%s\n", ref, onHost(hostName))
 	return nil
 }
 

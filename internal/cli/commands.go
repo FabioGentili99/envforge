@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"text/tabwriter"
 	"time"
@@ -175,11 +174,10 @@ func newUpCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if remote := placement.RemoteHosts(s); len(remote) > 0 {
+			if len(placement.RemoteHosts(s)) > 0 {
 				if err := placement.Budget(s, remoteCapacity(cmd, s)); err != nil {
 					return err
 				}
-				return fmt.Errorf("nodes on remote hosts (%s) can't be started yet: multi-host `up` is the next Phase 4 step. `envforge plan` shows the placement", strings.Join(remote, ", "))
 			}
 			if err := runUp(cmd, s, opts.file, upOptions{keep: keep, timeout: timeout}); err != nil {
 				return err
@@ -210,7 +208,7 @@ func newDownCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runDown(cmd, env, do)
+			return runDown(cmd, env, envHosts(cmd, opts, env), do)
 		},
 	}
 	addEnvFlag(cmd, opts)
@@ -228,8 +226,9 @@ func newStatusCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return withDocker(cmd.Context(), func(d host.Docker) error {
-				nodes, err := (&executor.Executor{Docker: d}).Status(cmd.Context(), env)
+			remote := envHosts(cmd, opts, env)
+			return withExecutor(cmd, remote, func(ex *executor.Executor) error {
+				nodes, err := ex.Status(cmd.Context(), env)
 				if err != nil {
 					return err
 				}
@@ -238,9 +237,15 @@ func newStatusCmd(opts *options) *cobra.Command {
 					return nil
 				}
 				w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 3, ' ', 0)
-				fmt.Fprintln(w, "NODE\tSTATE\tHEALTH\tSTATUS\tPORTS\tIMAGE")
+				hostCol := func(n executor.NodeStatus) string { return "" }
+				header := "NODE\tSTATE\tHEALTH\tSTATUS\tPORTS\tIMAGE"
+				if len(remote) > 0 {
+					header = "NODE\tHOST\tSTATE\tHEALTH\tSTATUS\tPORTS\tIMAGE"
+					hostCol = func(n executor.NodeStatus) string { return n.Host + "\t" }
+				}
+				fmt.Fprintln(w, header)
 				for _, n := range nodes {
-					fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", n.Node, n.State, dash(n.Health), n.Status, dash(n.Ports), n.Image)
+					fmt.Fprintf(w, "%s\t%s%s\t%s\t%s\t%s\t%s\n", n.Node, hostCol(n), n.State, dash(n.Health), n.Status, dash(n.Ports), n.Image)
 				}
 				if err := w.Flush(); err != nil {
 					return err
@@ -286,8 +291,8 @@ func newLogsCmd(opts *options) *cobra.Command {
 			if history {
 				return printHistory(cmd, hq)
 			}
-			return withDocker(cmd.Context(), func(d host.Docker) error {
-				err := (&executor.Executor{Docker: d}).Logs(cmd.Context(), env, lo, cmd.OutOrStdout())
+			return withExecutor(cmd, envHosts(cmd, opts, env), func(ex *executor.Executor) error {
+				err := ex.Logs(cmd.Context(), env, lo, cmd.OutOrStdout())
 				switch {
 				case errors.Is(err, context.Canceled):
 					return nil // Ctrl+C while following
@@ -323,9 +328,10 @@ func newExecCmd(opts *options) *cobra.Command {
 			if len(command) == 0 {
 				command = []string{"sh"}
 			}
-			// Check the node exists, for a clearer error than docker's.
-			err = withDocker(cmd.Context(), func(d host.Docker) error {
-				nodes, err := (&executor.Executor{Docker: d}).Status(cmd.Context(), env)
+			// Check the node exists, for a clearer error than docker's, and find its host.
+			nodeHost := spec.LocalHost
+			err = withExecutor(cmd, envHosts(cmd, opts, env), func(ex *executor.Executor) error {
+				nodes, err := ex.Status(cmd.Context(), env)
 				if err != nil {
 					return err
 				}
@@ -334,6 +340,7 @@ func newExecCmd(opts *options) *cobra.Command {
 						if n.State != "running" {
 							return fmt.Errorf("node %s is %s", node, n.State)
 						}
+						nodeHost = n.Host
 						return nil
 					}
 				}
@@ -343,14 +350,22 @@ func newExecCmd(opts *options) *cobra.Command {
 				return err
 			}
 
+			tty := term.IsTerminal(int(os.Stdin.Fd()))
 			dockerArgs := []string{"exec", "-i"}
-			if term.IsTerminal(int(os.Stdin.Fd())) {
+			if tty {
 				dockerArgs = append(dockerArgs, "-t")
 			}
 			dockerArgs = append(dockerArgs, executor.ContainerName(env, node))
 			dockerArgs = append(dockerArgs, command...)
 
-			c := exec.CommandContext(cmd.Context(), "docker", dockerArgs...)
+			program, args := "docker", dockerArgs
+			if nodeHost != spec.LocalHost {
+				// A remote node: run the docker CLI on its host, over ssh (ADR-0039).
+				if program, args, err = remoteExec(cmd, nodeHost, tty, dockerArgs); err != nil {
+					return err
+				}
+			}
+			c := exec.CommandContext(cmd.Context(), program, args...)
 			c.Stdin, c.Stdout, c.Stderr = os.Stdin, cmd.OutOrStdout(), cmd.ErrOrStderr()
 			if err := c.Run(); err != nil {
 				var exitErr *exec.ExitError
@@ -416,13 +431,15 @@ func runUp(cmd *cobra.Command, s *spec.Spec, file string, o upOptions) error {
 	if st != nil {
 		defer st.Close()
 	}
-	return withDocker(cmd.Context(), func(d host.Docker) error {
+	return withExecutor(cmd, placement.RemoteHosts(s), func(ex *executor.Executor) error {
 		start := time.Now()
-		ex := &executor.Executor{Docker: d, Out: cmd.OutOrStdout(), KeepOnFailure: o.keep, StartTimeout: o.timeout}
+		ex.KeepOnFailure, ex.StartTimeout = o.keep, o.timeout
 		started := false
 		ex.Started = func() {
 			started = true
-			record(cmd, st, func(st *state.Store) error { return st.UpStarted(s.Name, specPath, specContent, nodeNames(s)) })
+			record(cmd, st, func(st *state.Store) error {
+				return st.UpStarted(s.Name, specPath, specContent, recordedNodes(s))
+			})
 		}
 		err := ex.Up(cmd.Context(), s)
 		if started { // a refused up (environment already exists) changes nothing
@@ -433,15 +450,14 @@ func runUp(cmd *cobra.Command, s *spec.Spec, file string, o upOptions) error {
 }
 
 // runDown removes an environment and records it in the state database.
-func runDown(cmd *cobra.Command, env string, do executor.DownOptions) error {
+func runDown(cmd *cobra.Command, env string, remote []string, do executor.DownOptions) error {
 	st := openState(cmd)
 	if st != nil {
 		defer st.Close()
 	}
-	return withDocker(cmd.Context(), func(d host.Docker) error {
+	return withExecutor(cmd, remote, func(ex *executor.Executor) error {
 		cmd.Printf("Removing environment %q\n", env)
 		start := time.Now()
-		ex := &executor.Executor{Docker: d, Out: cmd.OutOrStdout()}
 		if err := ex.Down(cmd.Context(), env, do); err != nil {
 			return err
 		}

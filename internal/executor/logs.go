@@ -55,7 +55,7 @@ func (e *Executor) Logs(ctx context.Context, env string, opts LogsOptions, w io.
 
 	stream := func(ctx context.Context, c container.Summary) error {
 		node := c.Labels[labels.Node]
-		rc, err := e.Docker.ContainerLogs(ctx, c.ID, client.ContainerLogsOptions{
+		rc, err := e.forID(c.ID).ContainerLogs(ctx, c.ID, client.ContainerLogsOptions{
 			ShowStdout: true, ShowStderr: true, Follow: opts.Follow, Tail: opts.Tail,
 		})
 		if err != nil {
@@ -100,7 +100,7 @@ const failureLogLines = 15
 func (e *Executor) lastLogs(ctx context.Context, id string) string {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	rc, err := e.Docker.ContainerLogs(ctx, id, client.ContainerLogsOptions{
+	rc, err := e.forID(id).ContainerLogs(ctx, id, client.ContainerLogsOptions{
 		ShowStdout: true, ShowStderr: true, Tail: strconv.Itoa(failureLogLines),
 	})
 	if err != nil {

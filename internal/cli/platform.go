@@ -77,7 +77,7 @@ func newPlatformDownCmd() *cobra.Command {
 		Short: "Stop the monitoring platform (metric history is kept)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runDown(cmd, platform.Name, do)
+			return runDown(cmd, platform.Name, nil, do)
 		},
 	}
 	cmd.Flags().BoolVar(&do.RemoveVolumes, "volumes", false, "also delete the metric history and Grafana data")

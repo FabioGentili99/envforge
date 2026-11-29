@@ -1,0 +1,31 @@
+# A two-host environment for the stand-in remote host (see README.md): traffic crosses
+# hosts in both directions, by node name (port-routed networking, ADR-0009/ADR-0039).
+#
+#   envforge up   -f test/remote-host/edge.yaml
+#   envforge logs -f test/remote-host/edge.yaml sensor counter
+#   envforge down -f test/remote-host/edge.yaml --volumes
+apiVersion: envforge/v1
+name: edge
+nodes:
+  # On the PC (Docker Desktop)
+  - name: kafka
+    service: kafka
+    params: { exporter: "false" }
+    ports: ["9092:9092"]           # other hosts reach kafka:9092 here
+  - name: counter
+    image: redis:7.4-alpine        # a client on the PC of a service on the remote host
+    dependsOn: [buffer]
+    command: [sh, -c, "while true; do echo hits=$(redis-cli -h buffer -p 6380 incr hits); sleep 2; done"]
+  # On the remote host
+  - name: buffer
+    image: redis:7.4-alpine
+    host: fake-pi
+    command: [redis-server, --port, "6380"]
+    ports: ["6380:6380"]
+    resources: { memory: 64Mi }
+  - name: sensor
+    image: alpine:3.20
+    host: fake-pi
+    dependsOn: [kafka]
+    command: [sh, -c, "apk add --no-cache -q kcat && i=0; while true; do i=$((i+1)); echo \"reading-$i from $ENVFORGE_HOST\" | kcat -b kafka:9092 -t edge -P && echo sent $i; sleep 2; done"]
+    resources: { memory: 64Mi }

@@ -15,6 +15,7 @@ import (
 // NodeStatus is the live state of one node.
 type NodeStatus struct {
 	Node   string
+	Host   string // "local" or a remote host
 	Image  string
 	State  string // e.g. "running", "exited"
 	Health string // "healthy", "unhealthy", "starting", or "" without healthcheck
@@ -32,6 +33,7 @@ func (e *Executor) Status(ctx context.Context, env string) ([]NodeStatus, error)
 	for _, c := range ctrs {
 		ns := NodeStatus{
 			Node:   c.Labels[labels.Node],
+			Host:   hostLabel(c),
 			Image:  c.Image,
 			State:  string(c.State),
 			Status: c.Status,

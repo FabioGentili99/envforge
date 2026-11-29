@@ -101,6 +101,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the host is registered, that remote nodes declare `resources.memory`, and that nodes reached from another
   host publish their ports with the same number; `plan` and `up` check each remote host's memory budget
   (total minus reserve) and `plan` shows a per-host table.
+- Multi-host environments (ADR-0039): `up`, `down`, `status`, `logs` and `exec` work across hosts. Each host
+  gets its own network and keeps its nodes' volumes; images are pulled by the host that runs them; nodes on
+  other hosts resolve to their host's address (`extra_hosts`), and nodes get `ENVFORGE_NODE_NAME`,
+  `ENVFORGE_HOST` and `ENVFORGE_HOST_IP`. `hosts.yaml` accepts `localAddress:` and per-host `address:`.
+- `status` shows a HOST column for multi-host environments; `list` counts remote nodes (`2/2 +2 remote`).
+- Containers carry an `envforge.host` label.
 - `examples/etl-pipeline`: the processor survives losing its partitions during a commit (found with
   `chaos pause`) and counts it in `etl_commit_failures_total`.
 

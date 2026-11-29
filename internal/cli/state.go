@@ -143,7 +143,11 @@ func nodeCount(r state.Environment, l *executor.Live) string {
 	if len(l.Nodes) == 0 {
 		return "-"
 	}
-	return fmt.Sprintf("%d/%d", l.Running(), len(l.Nodes)+len(l.Missing(r.Nodes)))
+	count := fmt.Sprintf("%d/%d", l.Running(), len(l.Nodes)+len(l.Missing(r.Nodes)))
+	if remote := remoteCount(r.Nodes); remote > 0 {
+		count += fmt.Sprintf(" +%d remote", remote)
+	}
+	return count
 }
 
 func specColumn(r state.Environment) string {

@@ -34,11 +34,17 @@ type Host struct {
 	IdentityFile string `yaml:"identityFile,omitempty"`
 	// Reserve is memory kept free for the OS and agents (default 300Mi).
 	Reserve string `yaml:"reserve,omitempty"`
+	// Address is where other hosts reach this host's published ports
+	// (default: the address of the ssh target that answered, resolved to an IP).
+	Address string `yaml:"address,omitempty"`
 }
 
 // Registry is the content of hosts.yaml.
 type Registry struct {
-	Hosts []Host `yaml:"hosts"`
+	// LocalAddress is where remote hosts reach the published ports of this
+	// machine (default: the local IP of the route towards each remote host).
+	LocalAddress string `yaml:"localAddress,omitempty"`
+	Hosts        []Host `yaml:"hosts"`
 
 	path string
 }

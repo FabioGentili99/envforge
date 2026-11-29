@@ -119,3 +119,18 @@ func TestFacts(t *testing.T) {
 		t.Error("armv7l maps to linux/arm/v7")
 	}
 }
+
+func TestExecArgsQuoteTheRemoteCommand(t *testing.T) {
+	args := ExecArgs(Target{User: "pi", Address: "pi1"}, "", true, []string{"docker", "exec", "-it", "edge-sensor", "sh", "-c", `echo "I am $ENVFORGE_HOST"; it's`})
+	last := args[len(args)-1]
+	want := `docker exec -it edge-sensor sh -c 'echo "I am $ENVFORGE_HOST"; it'\''s'`
+	if last != want {
+		t.Errorf("remote command = %s\nwant             %s", last, want)
+	}
+	if !slices.Contains(args, "-t") || slices.Contains(args, "-T") {
+		t.Errorf("tty requested: %v", args)
+	}
+	if shellQuote("") != "''" {
+		t.Error("an empty argument must survive as ''")
+	}
+}

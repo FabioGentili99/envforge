@@ -32,9 +32,16 @@ const (
 	pullConcurrency     = 3
 )
 
-// Executor applies specs to a single Docker host.
+// Executor applies specs to the local Docker host and, for nodes placed on
+// remote hosts (ADR-0038, ADR-0039), to their Docker daemons.
 type Executor struct {
+	// Docker is the local daemon (host "local").
 	Docker host.Docker
+	// Remote holds a client per remote host the environment uses.
+	Remote map[string]host.Docker
+	// Addresses maps host names (including "local") to the IP other hosts
+	// reach their published ports at. Needed when nodes span several hosts.
+	Addresses map[string]string
 	// Out receives human-readable progress messages. May be nil.
 	Out io.Writer
 	// Builder builds images of build nodes (default: docker buildx).
@@ -49,7 +56,8 @@ type Executor struct {
 	// environment doesn't exist yet, right before it changes anything.
 	Started func()
 
-	mu sync.Mutex // serializes writes to Out from concurrent goroutines
+	mu   sync.Mutex             // serializes writes to Out and access to byID
+	byID map[string]host.Docker // container ID -> its daemon
 }
 
 // ContainerName returns the container name of a node, e.g. "hello-server".
@@ -71,6 +79,9 @@ func (e *Executor) Up(ctx context.Context, s *spec.Spec) (err error) {
 	if len(existing) > 0 {
 		return fmt.Errorf("%w: %q has %d container(s), run 'envforge down' first", ErrAlreadyExists, s.Name, len(existing))
 	}
+	if err := e.checkRemote(s); err != nil {
+		return err
+	}
 	e.logf("Creating environment %q\n", s.Name)
 	if e.Started != nil {
 		e.Started()
@@ -80,7 +91,7 @@ func (e *Executor) Up(ctx context.Context, s *spec.Spec) (err error) {
 		return err
 	}
 
-	var newVolumes []string
+	var newVolumes []hostVolume
 	defer func() {
 		if err == nil || e.KeepOnFailure {
 			return
@@ -95,11 +106,17 @@ func (e *Executor) Up(ctx context.Context, s *spec.Spec) (err error) {
 		}
 	}()
 
-	netID, err := network.Ensure(ctx, e.Docker, s.Name)
-	if err != nil {
-		return err
+	netIDs := map[string]string{} // host -> network ID: one bridge network per host
+	for _, h := range hostsOf(s) {
+		d, err := e.client(h)
+		if err != nil {
+			return err
+		}
+		if netIDs[h], err = network.Ensure(ctx, d, s.Name); err != nil {
+			return fmt.Errorf("host %s: %w", h, err)
+		}
+		e.logf("✓ network %s%s\n", network.Name(s.Name), onHost(h))
 	}
-	e.logf("✓ network %s\n", network.Name(s.Name))
 
 	if newVolumes, err = e.ensureVolumes(ctx, s); err != nil {
 		return err
@@ -107,7 +124,7 @@ func (e *Executor) Up(ctx context.Context, s *spec.Spec) (err error) {
 
 	ids := make(map[string]string, len(s.Nodes))
 	for _, n := range s.Nodes {
-		if ids[n.Name], err = e.createNode(ctx, s, netID, n); err != nil {
+		if ids[n.Name], err = e.createNode(ctx, s, netIDs[n.HostName()], n); err != nil {
 			return err
 		}
 	}
@@ -147,7 +164,7 @@ func (e *Executor) Down(ctx context.Context, env string, opts DownOptions) error
 		if !labels.IsNode(c.Labels) {
 			what = "helper " + strings.TrimPrefix(containerName(c), "/")
 		}
-		_, err := e.Docker.ContainerRemove(ctx, c.ID, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
+		_, err := e.forID(c.ID).ContainerRemove(ctx, c.ID, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
 		if err != nil && !cerrdefs.IsNotFound(err) {
 			errs = append(errs, fmt.Errorf("remove %s: %w", what, err))
 			continue
@@ -156,11 +173,13 @@ func (e *Executor) Down(ctx context.Context, env string, opts DownOptions) error
 			e.logf("✓ removed %s\n", what)
 		}
 	}
-	removed, err := network.Remove(ctx, e.Docker, env)
-	if err != nil {
-		errs = append(errs, err)
-	} else if removed {
-		e.logf("✓ removed network %s\n", network.Name(env))
+	for _, hc := range e.clients() {
+		removed, err := network.Remove(ctx, hc.d, env)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("host %s: %w", hc.name, err))
+		} else if removed {
+			e.logf("✓ removed network %s%s\n", network.Name(env), onHost(hc.name))
+		}
 	}
 
 	vols, err := e.volumes(ctx, env)
@@ -170,7 +189,7 @@ func (e *Executor) Down(ctx context.Context, env string, opts DownOptions) error
 	case opts.RemoveVolumes:
 		errs = append(errs, e.removeVolumes(ctx, vols))
 	case len(vols) > 0:
-		e.logf("  kept %d volume(s) with their data: %v (add --volumes to delete them)\n", len(vols), vols)
+		e.logf("  kept %d volume(s) with their data: %v (add --volumes to delete them)\n", len(vols), volumeNames(vols))
 	}
 	return errors.Join(errs...)
 }
@@ -196,7 +215,7 @@ func (e *Executor) stopAll(ctx context.Context, ctrs []container.Summary) {
 			}
 			wg.Go(func() {
 				start := time.Now()
-				if _, err := e.Docker.ContainerStop(ctx, c.ID, client.ContainerStopOptions{}); err == nil {
+				if _, err := e.forID(c.ID).ContainerStop(ctx, c.ID, client.ContainerStopOptions{}); err == nil {
 					e.logf("✓ stopped node %s (%s)\n", node, time.Since(start).Round(100*time.Millisecond))
 				}
 			})
@@ -213,7 +232,7 @@ func (e *Executor) stopHelpers(ctx context.Context, ctrs []container.Summary) {
 			continue
 		}
 		wg.Go(func() {
-			if _, err := e.Docker.ContainerStop(ctx, c.ID, client.ContainerStopOptions{}); err == nil && c.Labels[labels.Chaos] != "" {
+			if _, err := e.forID(c.ID).ContainerStop(ctx, c.ID, client.ContainerStopOptions{}); err == nil && c.Labels[labels.Chaos] != "" {
 				e.logf("✓ reverted chaos %s on %s\n", c.Labels[labels.Chaos], c.Labels[labels.ChaosTarget])
 			}
 		})
@@ -261,11 +280,7 @@ func stopWaves(ctrs []container.Summary) [][]string {
 // containers lists all containers (running or not) of an environment,
 // including helpers such as chaos faults.
 func (e *Executor) containers(ctx context.Context, env string) ([]container.Summary, error) {
-	res, err := e.Docker.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: labels.EnvFilter(env)})
-	if err != nil {
-		return nil, fmt.Errorf("list containers: %w", err)
-	}
-	return res.Items, nil
+	return e.listAll(ctx, labels.EnvFilter(env))
 }
 
 // nodes lists the containers of an environment that are nodes.

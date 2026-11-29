@@ -103,7 +103,7 @@ Primary goal: **learning**. Clear, understandable internals matter more than cov
 | **Web UI** | `internal/ui` | Served by `envforge ui` on localhost. Topology graph, node status, YAML editor (form + raw), Grafana links. Reads and writes YAML and never holds extra state |
 | **Spec** | `internal/spec` | YAML model, `${VAR}` interpolation from `.env`, JSON Schema validation, semantic checks (references, cycles, port clashes, per-host resource budget) |
 | **Planner** | `internal/planner` | Turns a spec into an ordered action plan (build → network → volumes → nodes in topological order → monitoring registration). `envforge plan` prints it |
-| **Executor** | `internal/executor` | Runs the plan: parallel where possible, sequential along dependencies, waits for health checks, rolls back on failure |
+| **Executor** | `internal/executor` | Runs the plan: parallel where possible, sequential along dependencies, waits for health checks, rolls back on failure. Spans hosts: one Docker client per host, containers routed by their `envforge.host` label ([ADR-0039](adr/0039-multi-host-environments.md)) |
 | **State** | `internal/state` | SQLite at `~/.envforge/state.db` (`ENVFORGE_HOME`): last status, spec hash, declared nodes and an event history. Docker labels are the ground truth ([ADR-0027](adr/0027-state-history-and-doctor.md)) |
 | **Doctor** | `internal/doctor` | Checks Docker/buildx and reconciles recorded state with live resources; `--fix` repairs safely |
 | **Docker fake** | `internal/dockertest` | In-memory implementation of the Docker API subset, shared by unit tests |

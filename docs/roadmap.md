@@ -45,7 +45,7 @@ No Pi is on the LAN yet: steps 1-5 are tested against [test/remote-host](../test
 
 - [x] Remote hosts: `host add|list|check|remove`, `~/.envforge/hosts.yaml`, ssh transport (`docker system dial-stdio`), ordered fallback addresses (Ethernet/Wi-Fi), host facts and warnings, `doctor` checks hosts ([ADR-0037](adr/0037-remote-hosts.md))
 - [x] Placement: `host:` on nodes, static checks (registered host, memory declared, per-host ports, same-number ports for cross-host dependencies), memory budget per host in `plan`/`up` ([ADR-0038](adr/0038-node-placement.md))
-- [ ] Multi-host `up/down/status/logs/exec`: per-host networks, port-routed names via `extra_hosts` ([ADR-0009](adr/0009-cross-host-networking.md)), `ENVFORGE_HOST_IP`
+- [x] Multi-host `up/down/status/logs/exec`: a client per host routed by `envforge.host` labels, per-host networks and volumes, port-routed names via `extra_hosts`, `ENVFORGE_*` variables, `down --env` without the spec, remote `exec` over ssh ([ADR-0039](adr/0039-multi-host-environments.md))
 - [ ] Images for remote hosts: pulls on the host (multi-arch), builds for `linux/arm64` shipped over ssh (`docker save | docker load`) or a registry ([ADR-0007](adr/0007-multi-arch-images-and-local-registry.md))
 - [ ] Host agents: cAdvisor, node_exporter, Alloy on each host, pushing to the PC's platform; Pi temperature/throttling; chaos on remote hosts
 - [ ] Validation on a real Raspberry Pi 3B (Wi-Fi and Ethernet)
