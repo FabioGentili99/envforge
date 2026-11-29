@@ -47,3 +47,4 @@ ADRs are never deleted. Superseded ones are marked as such.
 | [0040](0040-build-on-the-target-host.md) | Build images on the host that runs them | Accepted |
 | [0041](0041-host-agents.md) | Host agents: one Alloy per remote host, pushing to the platform | Accepted |
 | [0042](0042-blueprints.md) | Blueprints are the runnable examples | Accepted |
+| [0043](0043-snapshots.md) | Snapshots: volumes copied through the Docker archive API | Accepted |

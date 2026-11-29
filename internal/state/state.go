@@ -32,6 +32,7 @@ const (
 	EventReconcile  = "reconcile"  // changed by `envforge doctor`
 	EventChaos      = "chaos"      // a fault injected or healed by `envforge chaos`
 	EventExperiment = "experiment" // a run of `envforge experiment`
+	EventSnapshot   = "snapshot"   // a snapshot saved or restored (ADR-0043)
 )
 
 // Environment is the recorded metadata of an environment.
@@ -203,6 +204,11 @@ func (s *Store) Chaos(env, detail string) error {
 // Experiment records the outcome of a chaos experiment (ADR-0036).
 func (s *Store) Experiment(env string, took time.Duration, detail string) error {
 	return s.event(env, EventExperiment, took, detail)
+}
+
+// Snapshot records a saved or restored snapshot.
+func (s *Store) Snapshot(env, detail string) error {
+	return s.event(env, EventSnapshot, 0, detail)
 }
 
 // event appends to the history without changing the environment's status.

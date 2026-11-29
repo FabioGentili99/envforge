@@ -53,8 +53,8 @@ No Pi is on the LAN yet: steps 1-5 are tested against [test/remote-host](../test
 ### Phase 5 progress
 
 - [x] Blueprints: `envforge init <blueprint>` and `blueprint list`; blueprints are the embedded runnable examples, adapted on copy; new examples web-app and microservices ([ADR-0042](adr/0042-blueprints.md))
-- [ ] Snapshots: save and restore an environment's volumes (and spec), local and remote hosts
-- [ ] Web UI: `envforge ui` with topology, status, logs, Grafana links (decide OQ2)
+- [x] Snapshots: `snapshot save|restore|list|delete`; volumes on every host via the Docker archive API, crash-consistent when live (nodes paused), clean after `down`; checksums ([ADR-0043](adr/0043-snapshots.md))
+- [ ] Web UI: `envforge ui`, a single-page app served by envforge (OQ2): topology, status, logs, Grafana links
 
 ## Ideas (unscheduled)
 
@@ -68,7 +68,6 @@ No Pi is on the LAN yet: steps 1-5 are tested against [test/remote-host](../test
 
 | # | Question | Needed by |
 |---|---|---|
-| OQ2 | Web UI stack: server-rendered HTML + htmx (simple, Go-friendly) or a SPA? | Phase 5 |
 
 ## Resolved questions
 
@@ -80,5 +79,6 @@ No Pi is on the LAN yet: steps 1-5 are tested against [test/remote-host](../test
 | Cross-host networking | Port-routed (non-flat): per-host bridges + same-number published ports + generated `extra_hosts` | [ADR-0009](adr/0009-cross-host-networking.md) |
 | Private git repos | Not needed (public repos only) | [architecture F7](architecture.md) |
 | OQ3: Pis wired or Wi-Fi | Wi-Fi now, Ethernet possible: hosts list several ssh addresses, tried in order | [ADR-0037](adr/0037-remote-hosts.md) |
+| OQ2: web UI stack | A single-page app (richer interactions, e.g. an interactive topology), embedded in the binary | to be recorded with the UI |
 | OQ1: alert notification channel | None: alerts are shown by the CLI and Grafana; a receiver can be added to the Alertmanager config | [ADR-0032](adr/0032-alerts.md) |
 | Project name and license | envforge, MIT | [ADR-0017](adr/0017-project-name-license-and-layout.md) |

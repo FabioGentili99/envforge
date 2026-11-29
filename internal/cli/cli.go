@@ -70,6 +70,7 @@ func newRootCmd() *cobra.Command {
 		newHostCmd(),
 		newInitCmd(),
 		newBlueprintCmd(),
+		newSnapshotCmd(opts),
 		newCatalogCmd(),
 		newSchemaCmd(),
 		newVersionCmd(),

@@ -125,6 +125,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `examples/web-app`: nginx + a standard-library Python app + Redis.
 - `examples/microservices`: gateway, users and orders services, open-workload traffic, hand-written metrics,
   and the `users-latency` experiment.
+- Snapshots (ADR-0043): `envforge snapshot save|restore|list|delete` copies an environment's named volumes on
+  every host (Docker archive API, gzip, checksums) with a copy of the spec. A live save pauses the nodes
+  (crash-consistent); a save after `down` is clean and much faster. Restore needs the environment down.
 - `examples/etl-pipeline`: the processor survives losing its partitions during a commit (found with
   `chaos pause`) and counts it in `etl_commit_failures_total`.
 

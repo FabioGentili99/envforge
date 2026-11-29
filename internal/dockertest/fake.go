@@ -34,6 +34,7 @@ type Fake struct {
 	Images     []image.Summary                          // listed by ImageList
 	Created    map[string]client.ContainerCreateOptions // by container name
 	Attached   map[string][]string                      // network ID -> containers added with NetworkConnect
+	VolumeData map[string][]byte                        // volume name -> tar content (snapshots)
 	Events     []string                                 // "start:<name>", "ready:<name>"
 
 	// Behaviour knobs, keyed by container name.
@@ -49,13 +50,14 @@ var _ host.Docker = (*Fake)(nil)
 // New returns an empty fake daemon.
 func New() *Fake {
 	return &Fake{
-		Volumes:   map[string]map[string]string{},
-		Created:   map[string]client.ContainerCreateOptions{},
-		Attached:  map[string][]string{},
-		FailStart: map[string]bool{},
-		ExitCode:  map[string]int{},
-		Health:    map[string][]container.HealthStatus{},
-		Logs:      map[string]string{},
+		Volumes:    map[string]map[string]string{},
+		Created:    map[string]client.ContainerCreateOptions{},
+		Attached:   map[string][]string{},
+		VolumeData: map[string][]byte{},
+		FailStart:  map[string]bool{},
+		ExitCode:   map[string]int{},
+		Health:     map[string][]container.HealthStatus{},
+		Logs:       map[string]string{},
 	}
 }
 
@@ -262,6 +264,53 @@ func (f *Fake) ContainerLogs(_ context.Context, id string, _ client.ContainerLog
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return io.NopCloser(bytes.NewReader(Multiplex(f.Logs[id]))), nil
+}
+
+func (f *Fake) ContainerPause(_ context.Context, id string, _ client.ContainerPauseOptions) (client.ContainerPauseResult, error) {
+	f.SetState(id, container.StatePaused)
+	f.mu.Lock()
+	f.Events = append(f.Events, "pause:"+id)
+	f.mu.Unlock()
+	return client.ContainerPauseResult{}, nil
+}
+
+func (f *Fake) ContainerUnpause(_ context.Context, id string, _ client.ContainerUnpauseOptions) (client.ContainerUnpauseResult, error) {
+	f.SetState(id, container.StateRunning)
+	f.mu.Lock()
+	f.Events = append(f.Events, "unpause:"+id)
+	f.mu.Unlock()
+	return client.ContainerUnpauseResult{}, nil
+}
+
+// mountedVolume returns the volume a created container mounts (the snapshot helpers mount one).
+func (f *Fake) mountedVolume(id string) string {
+	if o, ok := f.Created[id]; ok && o.HostConfig != nil {
+		for _, m := range o.HostConfig.Mounts {
+			if m.Type == "volume" {
+				return m.Source
+			}
+		}
+	}
+	return ""
+}
+
+// CopyFromContainer returns the tar stored in VolumeData for the container's volume.
+func (f *Fake) CopyFromContainer(_ context.Context, id string, _ client.CopyFromContainerOptions) (client.CopyFromContainerResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return client.CopyFromContainerResult{Content: io.NopCloser(bytes.NewReader(f.VolumeData[f.mountedVolume(id)]))}, nil
+}
+
+// CopyToContainer stores the tar into VolumeData for the container's volume.
+func (f *Fake) CopyToContainer(_ context.Context, id string, o client.CopyToContainerOptions) (client.CopyToContainerResult, error) {
+	data, err := io.ReadAll(o.Content)
+	if err != nil {
+		return client.CopyToContainerResult{}, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.VolumeData[f.mountedVolume(id)] = data
+	return client.CopyToContainerResult{}, nil
 }
 
 // EventIndex returns the position of an event ("start:<name>"/"ready:<name>"), or -1.
