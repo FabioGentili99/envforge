@@ -137,16 +137,24 @@ func (e *Executor) Down(ctx context.Context, env string, opts DownOptions) error
 		return err
 	}
 	if !opts.Kill {
-		e.stopAll(ctx, ctrs)
+		// Active chaos faults first: their helpers revert the fault when stopped.
+		e.stopHelpers(ctx, ctrs)
+		e.stopAll(ctx, onlyNodes(ctrs))
 	}
 	var errs []error
 	for _, c := range ctrs {
+		what := "node " + c.Labels[labels.Node]
+		if !labels.IsNode(c.Labels) {
+			what = "helper " + strings.TrimPrefix(containerName(c), "/")
+		}
 		_, err := e.Docker.ContainerRemove(ctx, c.ID, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
 		if err != nil && !cerrdefs.IsNotFound(err) {
-			errs = append(errs, fmt.Errorf("remove node %s: %w", c.Labels[labels.Node], err))
+			errs = append(errs, fmt.Errorf("remove %s: %w", what, err))
 			continue
 		}
-		e.logf("✓ removed node %s\n", c.Labels[labels.Node])
+		if labels.IsNode(c.Labels) {
+			e.logf("✓ removed %s\n", what)
+		}
 	}
 	removed, err := network.Remove(ctx, e.Docker, env)
 	if err != nil {
@@ -197,6 +205,29 @@ func (e *Executor) stopAll(ctx context.Context, ctrs []container.Summary) {
 	}
 }
 
+// stopHelpers stops the running helper containers (chaos faults) in parallel.
+func (e *Executor) stopHelpers(ctx context.Context, ctrs []container.Summary) {
+	var wg sync.WaitGroup
+	for _, c := range ctrs {
+		if labels.IsNode(c.Labels) || c.State != container.StateRunning {
+			continue
+		}
+		wg.Go(func() {
+			if _, err := e.Docker.ContainerStop(ctx, c.ID, client.ContainerStopOptions{}); err == nil && c.Labels[labels.Chaos] != "" {
+				e.logf("✓ reverted chaos %s on %s\n", c.Labels[labels.Chaos], c.Labels[labels.ChaosTarget])
+			}
+		})
+	}
+	wg.Wait()
+}
+
+func containerName(c container.Summary) string {
+	if len(c.Names) > 0 {
+		return c.Names[0]
+	}
+	return c.ID
+}
+
 // stopWaves rebuilds the dependency graph from the containers' labels and
 // returns the start waves reversed. Containers created by an envforge without
 // the depends-on label all stop together.
@@ -227,13 +258,33 @@ func stopWaves(ctrs []container.Summary) [][]string {
 	return waves
 }
 
-// containers lists all containers (running or not) of an environment.
+// containers lists all containers (running or not) of an environment,
+// including helpers such as chaos faults.
 func (e *Executor) containers(ctx context.Context, env string) ([]container.Summary, error) {
 	res, err := e.Docker.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: labels.EnvFilter(env)})
 	if err != nil {
 		return nil, fmt.Errorf("list containers: %w", err)
 	}
 	return res.Items, nil
+}
+
+// nodes lists the containers of an environment that are nodes.
+func (e *Executor) nodes(ctx context.Context, env string) ([]container.Summary, error) {
+	ctrs, err := e.containers(ctx, env)
+	if err != nil {
+		return nil, err
+	}
+	return onlyNodes(ctrs), nil
+}
+
+func onlyNodes(ctrs []container.Summary) []container.Summary {
+	var out []container.Summary
+	for _, c := range ctrs {
+		if labels.IsNode(c.Labels) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 func (e *Executor) logf(format string, args ...any) {

@@ -42,13 +42,13 @@ func (e *Executor) pullImages(ctx context.Context, s *spec.Spec) error {
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(pullConcurrency)
 	for _, img := range images {
-		g.Go(func() error { return e.ensureImage(gctx, img) })
+		g.Go(func() error { return e.EnsureImage(gctx, img) })
 	}
 	return g.Wait()
 }
 
-// ensureImage pulls the image unless it is already present locally.
-func (e *Executor) ensureImage(ctx context.Context, ref string) error {
+// EnsureImage pulls the image unless it is already present locally.
+func (e *Executor) EnsureImage(ctx context.Context, ref string) error {
 	_, err := e.Docker.ImageInspect(ctx, ref)
 	if err == nil {
 		return nil

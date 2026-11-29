@@ -29,6 +29,19 @@ discovery.relabel "envforge" {
     source_labels = ["__meta_docker_container_log_stream"]
     target_label  = "stream"
   }
+  // Chaos helpers (ADR-0034) have no node label: name them "chaos-<kind>-<target>", and label
+  // their lines with the fault kind. Dashboards turn these lines into annotations.
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_chaos"]
+    target_label  = "chaos"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_envforge_chaos", "__meta_docker_container_label_envforge_chaos_target"]
+    separator     = "-"
+    regex         = "(.+-.+)"
+    replacement   = "chaos-${1}"
+    target_label  = "node"
+  }
   // Grafana's Logs Drilldown groups by service_name: make it "env/node" instead of "unknown_service".
   rule {
     source_labels = ["__meta_docker_container_label_envforge_env", "__meta_docker_container_label_envforge_node"]

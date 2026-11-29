@@ -28,6 +28,7 @@ class Dashboard:
     def __init__(self, uid, title, description, variables):
         self.uid, self.title, self.description = uid, title, description
         self.variables = variables
+        self.annotations = []
         self.panels = []
         self.x = self.y = self.row_h = 0
 
@@ -129,12 +130,21 @@ class Dashboard:
             "editable": True, "graphTooltip": 1, "refresh": "10s", "schemaVersion": 41, "version": 1,
             "time": {"from": "now-15m", "to": "now"},
             "templating": {"list": self.variables},
-            "annotations": {"list": []},
+            "annotations": {"list": self.annotations},
             # Every envforge dashboard, in a dropdown, keeping the selected environment.
             "links": [{"type": "dashboards", "tags": ["envforge"], "asDropdown": True, "title": "envforge",
                        "includeVars": True, "keepTime": True}],
             "panels": self.panels,
         }
+
+
+# Chaos faults (ADR-0034) as annotations: their helpers log "envforge-chaos injected/reverted ..."
+CHAOS_ANNOTATION = {
+    "name": "Chaos", "enable": True, "iconColor": "red", "datasource": LOKI,
+    "expr": '{env="$env", chaos=~".+"} |= "envforge-chaos"',
+    "target": {"expr": '{env="$env", chaos=~".+"} |= "envforge-chaos"', "refId": "Chaos"},
+    "tagKeys": "chaos,node", "textFormat": "{{__line__}}", "titleFormat": "chaos",
+}
 
 
 def env_var(metric):
@@ -165,6 +175,7 @@ def environment():
     d = Dashboard("envforge-env", "Environment overview",
                   "Container metrics of one envforge environment, from cAdvisor.",
                   [env_var("container_last_seen"), node_var("container_last_seen"), textbox("search", "Search logs")])
+    d.annotations.append(CHAOS_ANNOTATION)
     S = 'env="$env", node=~"$node"'
     d.row("Environment $env")
     d.stat("Nodes reporting", f"count(container_last_seen{{{S}}})",
@@ -376,6 +387,7 @@ def etl():
     d = Dashboard("envforge-etl", "ETL pipeline",
                   "examples/etl-pipeline: sources -> Kafka -> processor -> Postgres, from the application's own metrics and the catalog exporters.",
                   [env_var("etl_events_processed_total")])
+    d.annotations.append(CHAOS_ANNOTATION)
     E = 'env="$env"'
     d.row("End to end")
     d.stat("Produced/s", f"sum(rate(etl_events_produced_total{{{E}}}[$__rate_interval]))", unit="short",

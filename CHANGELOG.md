@@ -82,6 +82,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Grafana dashboards for PostgreSQL, Kafka (lag per group, topic and partition), Redis and the ETL pipeline,
   linked to each other and to the environment overview, keeping the selected environment.
 - `tools/grafana/dashboards.py` generates every dashboard (ADR-0033); `make dashboards`, checked in CI.
+- Phase 3: `envforge chaos latency|loss|pause|kill|restart|list|heal` (ADR-0034). Every fault is a helper
+  container that reverts it after `--duration` (default 1m, 0 = until healed) or when stopped; `down`
+  reverts active faults first. Latency uses a transparent TCP proxy (Docker Desktop's kernel has no netem).
+- Chaos faults appear as annotations on the environment and ETL dashboards, and in `envforge history`.
+- `examples/etl-pipeline`: the processor survives losing its partitions during a commit (found with
+  `chaos pause`) and counts it in `etl_commit_failures_total`.
 
 ### Changed
 - `envforge down` stops nodes gracefully (SIGTERM, then SIGKILL after the stop timeout) in reverse
@@ -89,6 +95,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The rollback of a failed `up` still kills immediately.
 - The `examples/etl-pipeline` processor uses a 10s Kafka session timeout.
 - The environment name `platform` is reserved.
+- `status`, `list`, `logs` and `doctor` ignore helper containers (chaos faults): they are not nodes.
 - Catalog exporters and the small platform agents (node-exporter, Alloy, Alertmanager) have more CPU
   headroom: 0.1 cores throttled their scrape bursts.
 - `down` disconnects foreign containers (the platform's Alloy) from the environment network before removing it.

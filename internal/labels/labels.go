@@ -19,7 +19,21 @@ const (
 	// platform's Alloy discovers and scrapes containers carrying them (ADR-0031).
 	MetricsPort = "envforge.metrics.port"
 	MetricsPath = "envforge.metrics.path"
+
+	// Chaos marks a fault's helper container (ADR-0034) and holds the fault
+	// kind. Helpers have no Node label: they are not nodes of the environment.
+	Chaos = "envforge.chaos"
+	// ChaosTarget is the node the fault applies to.
+	ChaosTarget = "envforge.chaos.target"
+	// ChaosSpec describes the fault for humans, e.g. "+200ms ±50ms".
+	ChaosSpec = "envforge.chaos.spec"
+	// ChaosUntil is when the fault reverts itself (RFC 3339), empty if never.
+	ChaosUntil = "envforge.chaos.until"
 )
+
+// IsNode reports whether a container with these labels is a node of an
+// environment (and not, for example, a chaos helper).
+func IsNode(l map[string]string) bool { return l[Node] != "" }
 
 // ForEnv returns the labels for an environment-level resource (e.g. a network).
 func ForEnv(env string) map[string]string {

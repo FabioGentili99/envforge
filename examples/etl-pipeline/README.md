@@ -132,6 +132,17 @@ shorter than that, a processor can sit idle forever.
 KafkaConsumerLagGrowing (the backlog passes 500 and keeps growing). `envforge list` shows the count.
 Start it again (`docker start etl-processor`): both resolve once the processor has caught up.
 
+**Chaos.** Break the pipeline on purpose and watch the dashboards (faults show as red annotations):
+
+| Experiment | What happens |
+|---|---|
+| `envforge chaos latency --env etl kafka 200ms -d 90s` | the processor's flush p95 jumps from ~80ms to ~240ms (every offset commit waits); throughput doesn't change, the producers send asynchronously |
+| `envforge chaos pause --env etl processor -d 15s` | longer than the 10s session timeout: Kafka gives the partitions away. On unpause the offset commit fails; the processor logs that the batch will be processed twice and continues (it used to crash: that's what this experiment found) |
+| `envforge chaos kill --env etl processor -d 0` | NodeDown fires within a minute, the lag grows; `envforge chaos heal --env etl` starts it again and it catches up |
+| `envforge chaos loss --env etl warehouse 30 -d 1m` | TCP retransmission timeouts: flush p95 goes from ~25ms to ~2s, yet throughput holds and nothing is lost. 30% loss hurts latency far more than 30% suggests |
+
+`envforge chaos list --env etl` shows what is active; `envforge history --env etl` keeps the record.
+
 **Logs after the fact.** With the platform running, `envforge down` doesn't lose the logs:
 `envforge logs --env etl --since 1h processor` reads them from Loki, and the dashboard's logs row
 searches them.

@@ -32,6 +32,12 @@
 - [x] Alerts: Alertmanager (no notifications, OQ1), 9 default rules with promtool unit tests, `envforge alerts`, ALERTS in `list`/`status`, alerts table on the dashboard ([ADR-0032](adr/0032-alerts.md))
 - [x] Dashboards for PostgreSQL, Kafka (consumer lag per partition), Redis and the ETL pipeline, generated from `tools/grafana/dashboards.py` and linked to each other ([ADR-0033](adr/0033-generated-dashboards.md))
 
+### Phase 3 progress
+
+- [x] Faults as self-reverting helper containers; `chaos latency` (TCP proxy, works without netem), `loss`, `pause`, `kill`, `restart`, `list`, `heal`; annotations on the dashboards; chaos in `envforge history` ([ADR-0034](adr/0034-chaos-faults.md))
+- [ ] `chaos partition` (iptables between groups of nodes) and `chaos stress` (CPU, memory)
+- [ ] Experiments as code: a file with steady-state checks (PromQL) before, during and after a fault, and a report
+
 ## Ideas (unscheduled)
 
 - Load generator integration (k6)

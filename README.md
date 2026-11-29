@@ -48,7 +48,7 @@ nodes:
 ```sh
 envforge up        # build, create, start in dependency order
 envforge status    # nodes, health, endpoints
-envforge chaos latency kafka 200ms --duration 2m   # planned (Phase 3)
+envforge chaos latency kafka 200ms --duration 2m   # every response of kafka 200ms slower
 envforge down
 ```
 
@@ -78,6 +78,7 @@ Metrics and logs for every environment on the host (Prometheus, Loki, Grafana; h
 ./bin/envforge down -f examples/etl-pipeline/envforge.yaml
 ./bin/envforge logs --env etl processor                        # still there, read from Loki
 ./bin/envforge alerts                                          # node down, memory near limit, Kafka lag...
+./bin/envforge chaos pause --env etl processor -d 15s           # break something, watch dashboards and alerts
 ./bin/envforge platform down      # history is kept (--volumes deletes it)
 ```
 

@@ -24,7 +24,7 @@ type NodeStatus struct {
 
 // Status reports the live state of an environment's nodes, sorted by name.
 func (e *Executor) Status(ctx context.Context, env string) ([]NodeStatus, error) {
-	ctrs, err := e.containers(ctx, env)
+	ctrs, err := e.nodes(ctx, env)
 	if err != nil {
 		return nil, err
 	}

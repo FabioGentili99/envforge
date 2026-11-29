@@ -31,6 +31,8 @@ UPSERTS = Counter("etl_rows_upserted_total", "Aggregate rows upserted into Postg
 FLUSH = Histogram("etl_flush_duration_seconds", "Database transaction plus offset commit",
                   buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5))
 LAST_FLUSH = Gauge("etl_last_flush_timestamp_seconds", "Unix time of the last successful flush")
+COMMIT_FAILURES = Counter("etl_commit_failures_total",
+                          "Offset commits rejected after a rebalance: their events are processed again")
 LATENCY = Gauge("etl_event_latency_seconds",
                 "Age of the newest event at its flush: end-to-end delay from source to warehouse", ["topic"])
 
@@ -147,7 +149,19 @@ def flush(db, consumer, batch):
             if batch.sensors:
                 cur.executemany(SENSOR_UPSERT, [(w, s, *agg) for (w, s), agg in batch.sensors.items()])
     # Only now that the rows are stored, tell Kafka the events are done.
-    consumer.commit(asynchronous=False)
+    try:
+        consumer.commit(asynchronous=False)
+    except KafkaException as e:
+        # The group took our partitions away (e.g. the process was frozen longer than the
+        # session timeout: try `envforge chaos pause processor`). The rows are stored but the
+        # offsets are not: whoever owns the partitions now re-reads these events, and they are
+        # counted twice. That is the at-least-once trade-off; crashing would not undo it.
+        if e.args[0].code() not in (KafkaError._ASSIGNMENT_LOST, KafkaError.REBALANCE_IN_PROGRESS,
+                                    KafkaError.ILLEGAL_GENERATION, KafkaError.UNKNOWN_MEMBER_ID):
+            raise
+        COMMIT_FAILURES.inc()
+        log(f"offset commit failed, partitions were reassigned ({e.args[0].str()}); "
+            f"{batch.events} events will be processed again")
 
     FLUSH.observe(time.monotonic() - started)
     LAST_FLUSH.set_to_current_time()

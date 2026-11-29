@@ -1,0 +1,445 @@
+package chaos
+
+import (
+	"bytes"
+	"context"
+	_ "embed"
+	"errors"
+	"fmt"
+	"io"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/moby/moby/api/pkg/stdcopy"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/mount"
+	"github.com/moby/moby/client"
+
+	"github.com/FabioGentili99/envforge/internal/executor"
+	"github.com/FabioGentili99/envforge/internal/host"
+	"github.com/FabioGentili99/envforge/internal/labels"
+)
+
+// agentScript runs network faults inside the node's network namespace.
+//
+//go:embed agent.py
+var agentScript string
+
+// Helper images (multi-arch, so they also run on Raspberry Pi hosts).
+const (
+	NetImage    = "nicolaka/netshoot:v0.13" // iptables, conntrack, ss, python3
+	DockerImage = "docker:27.5-cli"         // docker CLI for pause/kill timers
+)
+
+// Kinds of faults.
+const (
+	Latency = "latency"
+	Loss    = "loss"
+	Pause   = "pause"
+	Kill    = "kill"
+)
+
+// injectTimeout bounds the wait for a helper to report that its fault is active.
+const injectTimeout = 30 * time.Second
+
+// Fault is an active (or finished) fault, read back from its helper's labels.
+type Fault struct {
+	Kind      string
+	Env       string
+	Target    string
+	Spec      string
+	Until     time.Time // zero: until healed
+	Running   bool
+	Container string
+}
+
+// Describe returns e.g. "latency +200ms on etl/kafka".
+func (f Fault) Describe() string {
+	d := f.Kind
+	if f.Spec != "" {
+		d += " " + f.Spec
+	}
+	return d + " on " + f.Env + "/" + f.Target
+}
+
+// Chaos injects and heals faults on the nodes of an environment.
+type Chaos struct {
+	Docker host.Docker
+	Out    io.Writer
+	Now    func() time.Time // for tests; default time.Now
+	// PollInterval is how often a new helper is checked (default 300ms).
+	PollInterval time.Duration
+}
+
+// LatencyOptions configures a latency fault.
+type LatencyOptions struct {
+	Delay, Jitter time.Duration
+	Ports         []int // default: every port the node listens on
+	Duration      time.Duration
+}
+
+// Latency delays every TCP response of the node.
+func (c *Chaos) Latency(ctx context.Context, env, node string, o LatencyOptions) (Fault, error) {
+	if o.Delay <= 0 {
+		return Fault{}, errors.New("latency must be positive, e.g. 200ms")
+	}
+	if o.Jitter < 0 || o.Jitter > o.Delay {
+		return Fault{}, errors.New("jitter must be between 0 and the latency")
+	}
+	spec := "+" + o.Delay.String()
+	if o.Jitter > 0 {
+		spec += " ±" + o.Jitter.String()
+	}
+	ports := make([]string, len(o.Ports))
+	for i, p := range o.Ports {
+		ports[i] = strconv.Itoa(p)
+	}
+	return c.inject(ctx, env, node, Latency, spec, o.Duration, func(target container.Summary) client.ContainerCreateOptions {
+		return c.netHelper(env, node, target, Latency, map[string]string{
+			"CHAOS_DELAY_MS":  strconv.FormatInt(o.Delay.Milliseconds(), 10),
+			"CHAOS_JITTER_MS": strconv.FormatInt(o.Jitter.Milliseconds(), 10),
+			"CHAOS_PORTS":     strings.Join(ports, ","),
+		}, o.Duration)
+	})
+}
+
+// Loss drops a share (0 < percent <= 100) of the packets the node sends.
+func (c *Chaos) Loss(ctx context.Context, env, node string, percent float64, d time.Duration) (Fault, error) {
+	if percent <= 0 || percent > 100 {
+		return Fault{}, errors.New("loss must be a percentage between 0 and 100, e.g. 10")
+	}
+	spec := strconv.FormatFloat(percent, 'g', -1, 64) + "%"
+	return c.inject(ctx, env, node, Loss, spec, d, func(target container.Summary) client.ContainerCreateOptions {
+		return c.netHelper(env, node, target, Loss, map[string]string{
+			"CHAOS_LOSS": strconv.FormatFloat(percent/100, 'f', 4, 64),
+		}, d)
+	})
+}
+
+// PauseNode freezes every process of the node (docker pause) for d.
+func (c *Chaos) PauseNode(ctx context.Context, env, node string, d time.Duration) (Fault, error) {
+	return c.inject(ctx, env, node, Pause, "", d, func(target container.Summary) client.ContainerCreateOptions {
+		return c.dockerHelper(env, node, Pause, "docker pause", "docker unpause", d)
+	})
+}
+
+// KillNode kills the node (SIGKILL) and starts it again after d. With d = 0
+// it stays down until `envforge chaos heal`.
+func (c *Chaos) KillNode(ctx context.Context, env, node string, d time.Duration) (Fault, error) {
+	return c.inject(ctx, env, node, Kill, "", d, func(target container.Summary) client.ContainerCreateOptions {
+		return c.dockerHelper(env, node, Kill, "docker kill", "docker start", d)
+	})
+}
+
+// Restart stops the node gracefully and starts it again.
+func (c *Chaos) Restart(ctx context.Context, env, node string) error {
+	target, err := c.target(ctx, env, node)
+	if err != nil {
+		return err
+	}
+	if _, err := c.Docker.ContainerStop(ctx, target.ID, client.ContainerStopOptions{}); err != nil {
+		return fmt.Errorf("stop %s: %w", node, err)
+	}
+	if _, err := c.Docker.ContainerStart(ctx, target.ID, client.ContainerStartOptions{}); err != nil {
+		return fmt.Errorf("start %s: %w", node, err)
+	}
+	return nil
+}
+
+// List returns the faults of an environment (all environments if env is ""),
+// active ones first.
+func (c *Chaos) List(ctx context.Context, env string) ([]Fault, error) {
+	f := labels.ManagedFilter().Add("label", labels.Chaos)
+	if env != "" {
+		f = labels.EnvFilter(env).Add("label", labels.Chaos)
+	}
+	res, err := c.Docker.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: f})
+	if err != nil {
+		return nil, fmt.Errorf("list chaos helpers: %w", err)
+	}
+	out := make([]Fault, 0, len(res.Items))
+	for _, ctr := range res.Items {
+		out = append(out, fromLabels(ctr))
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Running != out[j].Running {
+			return out[i].Running
+		}
+		return out[i].Env+out[i].Target+out[i].Kind < out[j].Env+out[j].Target+out[j].Kind
+	})
+	return out, nil
+}
+
+// HealResult reports what Heal changed.
+type HealResult struct {
+	Reverted []Fault  // faults whose helper was stopped (the helper reverts the fault)
+	Started  []string // nodes that were not running and were started
+}
+
+// Heal reverts every active fault of the environment (only those on node, if
+// set), removes finished helpers, and starts the nodes that are not running.
+func (c *Chaos) Heal(ctx context.Context, env, node string) (HealResult, error) {
+	var r HealResult
+	faults, err := c.List(ctx, env)
+	if err != nil {
+		return r, err
+	}
+	var errs []error
+	for _, f := range faults {
+		if node != "" && f.Target != node {
+			continue
+		}
+		if !f.Running {
+			continue
+		}
+		// Stopping the helper reverts the fault. The stopped helper is kept (shown as
+		// "reverted" by `chaos list`) so the log shipper can still read its last lines;
+		// the next fault of the same kind on the node, or `envforge down`, removes it.
+		if _, err := c.Docker.ContainerStop(ctx, f.Container, client.ContainerStopOptions{}); err != nil {
+			errs = append(errs, fmt.Errorf("revert %s: %w", f.Describe(), err))
+			continue
+		}
+		r.Reverted = append(r.Reverted, f)
+	}
+
+	nodes, err := c.Docker.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: labels.EnvFilter(env)})
+	if err != nil {
+		return r, errors.Join(append(errs, err)...)
+	}
+	for _, n := range nodes.Items {
+		name := n.Labels[labels.Node]
+		if name == "" || (node != "" && name != node) || n.State == container.StateRunning || n.State == container.StatePaused {
+			continue
+		}
+		if _, err := c.Docker.ContainerStart(ctx, n.ID, client.ContainerStartOptions{}); err != nil {
+			errs = append(errs, fmt.Errorf("start %s: %w", name, err))
+			continue
+		}
+		r.Started = append(r.Started, name)
+	}
+	sort.Strings(r.Started)
+	return r, errors.Join(errs...)
+}
+
+// HelperName is the container name of a fault's helper.
+func HelperName(env, kind, node string) string { return env + "-chaos-" + kind + "-" + node }
+
+// inject creates and starts a helper and waits until it reports the fault as active.
+func (c *Chaos) inject(ctx context.Context, env, node, kind, spec string, d time.Duration,
+	build func(target container.Summary) client.ContainerCreateOptions) (Fault, error) {
+	if d < 0 {
+		return Fault{}, errors.New("duration must not be negative")
+	}
+	target, err := c.target(ctx, env, node)
+	if err != nil {
+		return Fault{}, err
+	}
+	// Conflicts first: a paused node is "not running" because of the active pause fault.
+	if err := c.checkConflicts(ctx, env, node, kind); err != nil {
+		return Fault{}, err
+	}
+	if target.State != container.StateRunning {
+		return Fault{}, fmt.Errorf("node %s is %s, not running (envforge chaos heal starts it)", node, target.State)
+	}
+
+	opts := build(target)
+	opts.Name = HelperName(env, kind, node)
+	opts.Config.Labels = map[string]string{
+		labels.Managed: "true", labels.Env: env,
+		labels.Chaos: kind, labels.ChaosTarget: node, labels.ChaosSpec: spec,
+	}
+	until := time.Time{}
+	if d > 0 {
+		until = c.now().Add(d).UTC().Truncate(time.Second)
+		opts.Config.Labels[labels.ChaosUntil] = until.Format(time.RFC3339)
+	}
+
+	ex := &executor.Executor{Docker: c.Docker, Out: c.Out}
+	if err := ex.EnsureImage(ctx, opts.Config.Image); err != nil {
+		return Fault{}, err
+	}
+	res, err := c.Docker.ContainerCreate(ctx, opts)
+	if err != nil {
+		return Fault{}, fmt.Errorf("create chaos helper: %w", err)
+	}
+	if _, err := c.Docker.ContainerStart(ctx, res.ID, client.ContainerStartOptions{}); err != nil {
+		c.remove(res.ID)
+		return Fault{}, fmt.Errorf("start chaos helper: %w", err)
+	}
+	if err := c.waitInjected(ctx, res.ID); err != nil {
+		c.remove(res.ID)
+		return Fault{}, err
+	}
+	return Fault{Kind: kind, Env: env, Target: node, Spec: spec, Until: until, Running: true, Container: res.ID}, nil
+}
+
+// target returns the node's container, in any state.
+func (c *Chaos) target(ctx context.Context, env, node string) (container.Summary, error) {
+	res, err := c.Docker.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: labels.EnvFilter(env)})
+	if err != nil {
+		return container.Summary{}, fmt.Errorf("list containers: %w", err)
+	}
+	var names []string
+	for _, ctr := range res.Items {
+		name := ctr.Labels[labels.Node]
+		if name == "" {
+			continue
+		}
+		if name == node {
+			return ctr, nil
+		}
+		names = append(names, name)
+	}
+	if len(names) == 0 {
+		return container.Summary{}, fmt.Errorf("environment %q is not running", env)
+	}
+	sort.Strings(names)
+	return container.Summary{}, fmt.Errorf("unknown node %q in %s (nodes: %s)", node, env, strings.Join(names, ", "))
+}
+
+// checkConflicts refuses a second fault of the same kind on a node, and
+// pause together with kill. Finished helpers of the same name are removed.
+func (c *Chaos) checkConflicts(ctx context.Context, env, node, kind string) error {
+	faults, err := c.List(ctx, env)
+	if err != nil {
+		return err
+	}
+	process := map[string]bool{Pause: true, Kill: true}
+	for _, f := range faults {
+		if f.Target != node {
+			continue
+		}
+		if !f.Running {
+			if f.Kind == kind {
+				c.remove(f.Container)
+			}
+			continue
+		}
+		if f.Kind == kind || (process[f.Kind] && process[kind]) {
+			return fmt.Errorf("%s is already active; revert it first: envforge chaos heal %s", f.Describe(), node)
+		}
+	}
+	return nil
+}
+
+// netHelper runs agent.py in the node's network namespace.
+func (c *Chaos) netHelper(env, node string, target container.Summary, kind string, env2 map[string]string, d time.Duration) client.ContainerCreateOptions {
+	vars := map[string]string{
+		"CHAOS_KIND":     kind,
+		"CHAOS_TARGET":   env + "/" + node,
+		"CHAOS_DURATION": strconv.FormatFloat(d.Seconds(), 'f', 0, 64),
+	}
+	for k, v := range env2 {
+		vars[k] = v
+	}
+	var envList []string
+	for k, v := range vars {
+		envList = append(envList, k+"="+v)
+	}
+	sort.Strings(envList)
+	return client.ContainerCreateOptions{
+		Config: &container.Config{Image: NetImage, Env: envList, Cmd: []string{"python3", "-u", "-c", agentScript}},
+		HostConfig: &container.HostConfig{
+			NetworkMode: container.NetworkMode("container:" + target.ID),
+			CapAdd:      []string{"NET_ADMIN"},
+		},
+	}
+}
+
+// dockerHelper runs `apply` on the node's container through the Docker socket
+// and `revert` after d, or when stopped.
+func (c *Chaos) dockerHelper(env, node, kind, apply, revert string, d time.Duration) client.ContainerCreateOptions {
+	ctr := executor.ContainerName(env, node)
+	wait := "sleep 2147483647 & wait $!" // until healed
+	until := " until healed"
+	if d > 0 {
+		wait = fmt.Sprintf("sleep %d & wait $!", int(d.Seconds()))
+		until = fmt.Sprintf(" for %ds", int(d.Seconds()))
+	}
+	script := fmt.Sprintf(`set -u
+%[1]s %[2]s >/dev/null || { echo "envforge-chaos failed: %[1]s %[2]s"; exit 1; }
+echo "envforge-chaos injected %[3]s on %[4]s/%[5]s%[6]s"
+revert() { %[7]s %[2]s >/dev/null 2>&1; echo "envforge-chaos reverted %[3]s on %[4]s/%[5]s"; exit 0; }
+trap revert TERM INT
+%[8]s
+revert`, apply, ctr, kind, env, node, until, revert, wait)
+	return client.ContainerCreateOptions{
+		Config: &container.Config{Image: DockerImage, Cmd: []string{"sh", "-c", script}},
+		HostConfig: &container.HostConfig{
+			Mounts: []mount.Mount{{Type: mount.TypeBind, Source: "/var/run/docker.sock", Target: "/var/run/docker.sock"}},
+		},
+	}
+}
+
+// waitInjected waits for the helper's "injected" line, or reports why it failed.
+func (c *Chaos) waitInjected(ctx context.Context, id string) error {
+	interval := c.PollInterval
+	if interval == 0 {
+		interval = 300 * time.Millisecond
+	}
+	deadline := time.Now().Add(injectTimeout)
+	for {
+		logs := c.logs(ctx, id)
+		if strings.Contains(logs, "envforge-chaos injected") {
+			return nil
+		}
+		res, err := c.Docker.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
+		if err != nil {
+			return fmt.Errorf("inspect chaos helper: %w", err)
+		}
+		if st := res.Container.State; st != nil && !st.Running && st.Status != container.StateCreated {
+			return fmt.Errorf("chaos helper failed (exit %d):\n%s", st.ExitCode, indent(c.logs(ctx, id)))
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("chaos helper did not report the fault within %s:\n%s", injectTimeout, indent(logs))
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(interval):
+		}
+	}
+}
+
+func (c *Chaos) logs(ctx context.Context, id string) string {
+	rc, err := c.Docker.ContainerLogs(ctx, id, client.ContainerLogsOptions{ShowStdout: true, ShowStderr: true})
+	if err != nil {
+		return ""
+	}
+	defer rc.Close()
+	var buf bytes.Buffer
+	_, _ = stdcopy.StdCopy(&buf, &buf, rc)
+	return buf.String()
+}
+
+func (c *Chaos) remove(id string) {
+	_, _ = c.Docker.ContainerRemove(context.Background(), id, client.ContainerRemoveOptions{Force: true})
+}
+
+func (c *Chaos) now() time.Time {
+	if c.Now != nil {
+		return c.Now()
+	}
+	return time.Now()
+}
+
+func fromLabels(ctr container.Summary) Fault {
+	f := Fault{
+		Kind: ctr.Labels[labels.Chaos], Env: ctr.Labels[labels.Env], Target: ctr.Labels[labels.ChaosTarget],
+		Spec: ctr.Labels[labels.ChaosSpec], Running: ctr.State == container.StateRunning, Container: ctr.ID,
+	}
+	if u := ctr.Labels[labels.ChaosUntil]; u != "" {
+		f.Until, _ = time.Parse(time.RFC3339, u)
+	}
+	return f
+}
+
+func indent(s string) string {
+	s = strings.TrimRight(s, "\n")
+	if s == "" {
+		return "  (no output)"
+	}
+	return "  " + strings.ReplaceAll(s, "\n", "\n  ")
+}

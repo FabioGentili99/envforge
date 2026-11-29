@@ -80,6 +80,9 @@ func (e *Executor) Overview(ctx context.Context) (map[string]*Live, error) {
 		return nil, fmt.Errorf("list containers: %w", err)
 	}
 	for _, c := range ctrs.Items {
+		if !labels.IsNode(c.Labels) {
+			continue // helpers (chaos faults) are not nodes
+		}
 		l := get(c.Labels[labels.Env])
 		l.Nodes = append(l.Nodes, NodeState{Node: c.Labels[labels.Node], ID: c.ID, State: c.State})
 	}

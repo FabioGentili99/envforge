@@ -35,7 +35,7 @@ type LogsOptions struct {
 // each line is prefixed with the node name. When following, nodes are
 // streamed concurrently. Otherwise they are printed one after another.
 func (e *Executor) Logs(ctx context.Context, env string, opts LogsOptions, w io.Writer) error {
-	ctrs, err := e.containers(ctx, env)
+	ctrs, err := e.nodes(ctx, env)
 	if err != nil {
 		return err
 	}

@@ -300,8 +300,9 @@ func Multiplex(s string) []byte {
 // Matches implements Docker's "label=key=value" filter semantics (all must match).
 func Matches(l map[string]string, f client.Filters) bool {
 	for kv := range f["label"] {
-		k, v, _ := strings.Cut(kv, "=")
-		if l[k] != v {
+		k, v, hasValue := strings.Cut(kv, "=")
+		got, present := l[k]
+		if !present || (hasValue && got != v) { // "key" alone means: the label exists
 			return false
 		}
 	}

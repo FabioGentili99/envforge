@@ -236,6 +236,36 @@ func TestDownStopsInReverseDependencyOrder(t *testing.T) {
 	}
 }
 
+// A chaos helper belongs to the environment but is not a node: status and
+// overview ignore it, and down stops it first (which reverts its fault).
+func TestChaosHelpersAreNotNodes(t *testing.T) {
+	f := dockertest.New()
+	ex := newExecutor(f)
+	ctx := context.Background()
+	if err := ex.Up(ctx, mustParse(t, demoSpec)); err != nil {
+		t.Fatal(err)
+	}
+	helper := map[string]string{labels.Managed: "true", labels.Env: "demo", labels.Chaos: "latency", labels.ChaosTarget: "db"}
+	f.Containers = append(f.Containers, container.Summary{ID: "demo-chaos-latency-db", Labels: helper, State: container.StateRunning})
+
+	if st, _ := ex.Status(ctx, "demo"); len(st) != 4 {
+		t.Errorf("status lists %d nodes, want 4 (no helper)", len(st))
+	}
+	if live, _ := ex.Overview(ctx); len(live["demo"].Nodes) != 4 {
+		t.Errorf("overview counts %d nodes, want 4", len(live["demo"].Nodes))
+	}
+	if err := ex.Down(ctx, "demo", DownOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	stopHelper, stopDB := f.EventIndex("stop:demo-chaos-latency-db"), f.EventIndex("stop:demo-db")
+	if stopHelper < 0 || stopHelper > stopDB {
+		t.Errorf("the helper must be stopped before the nodes; events: %v", f.Events)
+	}
+	if len(f.Containers) != 0 {
+		t.Errorf("containers left: %v", f.Containers)
+	}
+}
+
 func TestStopWavesWithoutLabelsStopsTogether(t *testing.T) {
 	ctrs := []container.Summary{
 		{Labels: labels.ForNode("old", "a")},

@@ -68,7 +68,25 @@
     ]
   },
   "annotations": {
-    "list": []
+    "list": [
+      {
+        "name": "Chaos",
+        "enable": true,
+        "iconColor": "red",
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "expr": "{env=\"$env\", chaos=~\".+\"} |= \"envforge-chaos\"",
+        "target": {
+          "expr": "{env=\"$env\", chaos=~\".+\"} |= \"envforge-chaos\"",
+          "refId": "Chaos"
+        },
+        "tagKeys": "chaos,node",
+        "textFormat": "{{__line__}}",
+        "titleFormat": "chaos"
+      }
+    ]
   },
   "links": [
     {
