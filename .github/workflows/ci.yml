@@ -25,6 +25,8 @@ jobs:
           GOOS=windows GOARCH=amd64 go build ./cmd/envforge
           GOOS=linux   GOARCH=amd64 go build ./cmd/envforge
           GOOS=linux   GOARCH=arm64 go build ./cmd/envforge
+      - name: Alert rules (promtool)
+        run: make test-rules
 
   lint:
     runs-on: ubuntu-latest

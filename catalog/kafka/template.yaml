@@ -46,4 +46,4 @@ exporter:
   image: danielqsj/kafka-exporter:v1.9.0
   command: ["--kafka.server=${node}:9092", "--kafka.version=3.9.0", "--refresh.metadata=10s"]
   metrics: { port: 9308 }
-  resources: { cpus: 0.1, memory: 64Mi }
+  resources: { cpus: 0.25, memory: 64Mi }

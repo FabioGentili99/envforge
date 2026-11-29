@@ -173,7 +173,13 @@ func newStatusCmd(opts *options) *cobra.Command {
 				for _, n := range nodes {
 					fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", n.Node, n.State, dash(n.Health), n.Status, dash(n.Ports), n.Image)
 				}
-				return w.Flush()
+				if err := w.Flush(); err != nil {
+					return err
+				}
+				if n := firingByEnv(cmd.Context())[env]; n > 0 {
+					cmd.Printf("\n%d alert(s) firing: envforge alerts --env %s\n", n, env)
+				}
+				return nil
 			})
 		},
 	}

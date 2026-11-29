@@ -24,9 +24,10 @@ const Name = "platform"
 
 // URLs of the platform services, published on localhost only.
 const (
-	GrafanaURL    = "http://localhost:3000"
-	PrometheusURL = "http://localhost:9090"
-	LokiURL       = "http://localhost:3100"
+	GrafanaURL      = "http://localhost:3000"
+	PrometheusURL   = "http://localhost:9090"
+	LokiURL         = "http://localhost:3100"
+	AlertmanagerURL = "http://localhost:9093"
 )
 
 // Node names of the platform services.

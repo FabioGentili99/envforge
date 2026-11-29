@@ -74,6 +74,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   processed, upserts, flush duration, end-to-end latency).
 - Dashboard: "Scrape targets" table (up, scrape time, series per node).
 - `plan` shows each node's metrics endpoint.
+- Alerts (ADR-0032): Alertmanager in the platform (no notifications) and 9 default rules: NodeDown,
+  MemoryNearLimit, CPUThrottled, ScrapeTargetDown, PostgresDown, RedisDown, KafkaConsumerLagGrowing,
+  HostMemoryHigh, HostDiskAlmostFull, with promtool unit tests (`make test-rules`, also in CI).
+- `envforge alerts [--env] [-v]`; `envforge list` shows an ALERTS column and `envforge status` a footer
+  when alerts fire. The dashboard has an Alerts table; Grafana gets an Alertmanager datasource.
 
 ### Changed
 - `envforge down` stops nodes gracefully (SIGTERM, then SIGKILL after the stop timeout) in reverse
@@ -81,6 +86,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The rollback of a failed `up` still kills immediately.
 - The `examples/etl-pipeline` processor uses a 10s Kafka session timeout.
 - The environment name `platform` is reserved.
+- Catalog exporters and the small platform agents (node-exporter, Alloy, Alertmanager) have more CPU
+  headroom: 0.1 cores throttled their scrape bursts.
 - `down` disconnects foreign containers (the platform's Alloy) from the environment network before removing it.
 - On Windows, bind sources starting with `/` (paths in the Docker Desktop VM, e.g. `/var/run/docker.sock`)
   are no longer checked for existence on the local machine.

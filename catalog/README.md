@@ -54,7 +54,7 @@ exporter:                    # optional: a Prometheus exporter, added as node "<
   env:
     REDIS_ADDR: redis://${node}:6379
   metrics: { port: 9121 }    # required for an exporter
-  resources: { cpus: 0.1, memory: 32Mi }
+  resources: { cpus: 0.25, memory: 32Mi }
 ```
 
 Variables available in `node` and `exporter`: `${version}`, `${node}` and every `${<param>}`.

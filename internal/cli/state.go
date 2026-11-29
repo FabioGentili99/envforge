@@ -83,16 +83,38 @@ func newListCmd() *cobra.Command {
 					return nil
 				}
 
+				// With the platform running, show firing alerts per environment.
+				firing := firingByEnv(cmd.Context())
+				alertCol := func(env string) string {
+					if n := firing[env]; n > 0 {
+						return fmt.Sprintf("\t%d", n)
+					}
+					return "\t-"
+				}
+				header := "NAME\tSTATUS\tNODES\tVOLUMES\tCHANGED"
+				if firing != nil {
+					header += "\tALERTS"
+				}
 				w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 3, ' ', 0)
-				fmt.Fprintln(w, "NAME\tSTATUS\tNODES\tVOLUMES\tCHANGED\tSPEC")
+				fmt.Fprintln(w, header+"\tSPEC")
 				for _, name := range sortedKeys(rows) {
 					r, l := rows[name], live[name]
 					if l == nil {
 						l = &executor.Live{}
 					}
-					fmt.Fprintf(w, "%s\t%s\t%s\t%d\t%s\t%s\n", name, liveStatus(r, l), nodeCount(r, l), len(l.Volumes), ago(r.UpdatedAt), specColumn(r))
+					fmt.Fprintf(w, "%s\t%s\t%s\t%d\t%s", name, liveStatus(r, l), nodeCount(r, l), len(l.Volumes), ago(r.UpdatedAt))
+					if firing != nil {
+						fmt.Fprint(w, alertCol(name))
+					}
+					fmt.Fprintf(w, "\t%s\n", specColumn(r))
 				}
-				return w.Flush()
+				if err := w.Flush(); err != nil {
+					return err
+				}
+				if total := sumValues(firing); total > 0 {
+					cmd.Printf("\n%d alert(s) firing: envforge alerts\n", total)
+				}
+				return nil
 			})
 		},
 	}

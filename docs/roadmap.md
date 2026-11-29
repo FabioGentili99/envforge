@@ -29,7 +29,7 @@
 - [x] Centralized logs: Loki + Alloy, `env`/`node` labels, logs row on the dashboard, `envforge logs` reads removed environments from Loki ([ADR-0029](adr/0029-centralized-logs.md))
 - [x] Found through the logs: graceful `down` in reverse dependency order, failing node's last log lines in `up` errors ([ADR-0030](adr/0030-graceful-ordered-shutdown.md))
 - [x] Service metrics: `metrics:` on nodes, discovered through labels and scraped by Alloy (remote write); `up`/`platform up` attach Alloy to environment networks; catalog exporters for postgres, kafka (consumer lag), redis; ETL example exposes its own metrics ([ADR-0031](adr/0031-service-metrics.md)). nginx exporter deferred (needs stub_status config)
-- [ ] Alerts: Alertmanager, default rules (node down, restarts, memory near limit, throttling), `envforge alerts`; decide OQ1
+- [x] Alerts: Alertmanager (no notifications, OQ1), 9 default rules with promtool unit tests, `envforge alerts`, ALERTS in `list`/`status`, alerts table on the dashboard ([ADR-0032](adr/0032-alerts.md))
 - [ ] Dashboards for catalog services and the ETL example (consumer lag, freshness)
 
 ## Ideas (unscheduled)
@@ -44,7 +44,6 @@
 
 | # | Question | Needed by |
 |---|---|---|
-| OQ1 | Alert notification channel beyond CLI/UI (Telegram, email, desktop toast)? | Phase 2 |
 | OQ2 | Web UI stack: server-rendered HTML + htmx (simple, Go-friendly) or a SPA? | Phase 5 |
 | OQ3 | Are the Pis wired (Ethernet) or on Wi-Fi? | Phase 4 |
 
@@ -57,4 +56,5 @@
 | Docker on the Windows host | Docker Desktop | [ADR-0009](adr/0009-cross-host-networking.md) |
 | Cross-host networking | Port-routed (non-flat): per-host bridges + same-number published ports + generated `extra_hosts` | [ADR-0009](adr/0009-cross-host-networking.md) |
 | Private git repos | Not needed (public repos only) | [architecture F7](architecture.md) |
+| OQ1: alert notification channel | None: alerts are shown by the CLI and Grafana; a receiver can be added to the Alertmanager config | [ADR-0032](adr/0032-alerts.md) |
 | Project name and license | envforge, MIT | [ADR-0017](adr/0017-project-name-license-and-layout.md) |

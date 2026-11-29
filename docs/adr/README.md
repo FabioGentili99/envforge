@@ -36,3 +36,4 @@ ADRs are never deleted. Superseded ones are marked as such.
 | [0029](0029-centralized-logs.md) | Centralized logs with Loki and Alloy | Accepted |
 | [0030](0030-graceful-ordered-shutdown.md) | Graceful shutdown in reverse dependency order | Accepted |
 | [0031](0031-service-metrics.md) | Service metrics: labels, exporters and Alloy as the scraper | Accepted |
+| [0032](0032-alerts.md) | Alerts: Prometheus rules, Alertmanager without notifications | Accepted |

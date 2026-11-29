@@ -63,6 +63,7 @@ func newRootCmd() *cobra.Command {
 		newHistoryCmd(),
 		newDoctorCmd(),
 		newPlatformCmd(),
+		newAlertsCmd(),
 		newCatalogCmd(),
 		newSchemaCmd(),
 		newVersionCmd(),

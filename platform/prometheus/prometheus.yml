@@ -5,6 +5,15 @@ global:
   scrape_interval: 10s
   evaluation_interval: 10s
 
+# Alert rules (ADR-0032); envforge.rules.test.yml holds their unit tests and is not loaded.
+rule_files:
+  - /etc/prometheus/rules/*.rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: [alertmanager:9093]
+
 scrape_configs:
   - job_name: prometheus
     static_configs:
@@ -36,6 +45,8 @@ scrape_configs:
         labels: { service: loki }
       - targets: [alloy:12345]
         labels: { service: alloy }
+      - targets: [alertmanager:9093]
+        labels: { service: alertmanager }
 
   # Service metrics of environments (exporters, application /metrics) are scraped by Alloy,
   # which can join the environment networks, and pushed here with remote write (ADR-0031).

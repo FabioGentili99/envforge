@@ -44,7 +44,7 @@ nodes:
       - /:/rootfs:ro
     healthcheck:
       cmd: wget -q -O /dev/null http://localhost:9100/metrics
-    resources: { cpus: 0.25, memory: 64Mi }
+    resources: { cpus: 0.5, memory: 64Mi }
 
   - name: prometheus
     image: prom/prometheus:v3.5.0
@@ -90,11 +90,26 @@ nodes:
       - ./alloy:/etc/alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - alloy-data:/var/lib/alloy/data   # read positions: no lost or repeated lines after a restart
-    resources: { cpus: 0.25, memory: 192Mi }
+    resources: { cpus: 0.5, memory: 192Mi }
+
+  # Alert routing (ADR-0032): receives alerts from Prometheus, groups, inhibits and silences them.
+  # No notifications are sent: `envforge alerts`, `list`, `status` and Grafana read them.
+  - name: alertmanager
+    image: prom/alertmanager:v0.28.1
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    ports: ["127.0.0.1:9093:9093"]
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+      - alertmanager-data:/alertmanager  # silences survive a restart
+    healthcheck:
+      cmd: wget -q -O /dev/null http://localhost:9093/-/ready
+    resources: { cpus: 0.25, memory: 64Mi }
 
   - name: grafana
     image: grafana/grafana:12.2.0
-    dependsOn: [prometheus, loki]
+    dependsOn: [prometheus, loki, alertmanager]
     env:
       # Local learning setup, bound to 127.0.0.1 only: dashboards are visible without login.
       # Sign in as admin/admin for Explore (ad-hoc PromQL) and to edit dashboards.

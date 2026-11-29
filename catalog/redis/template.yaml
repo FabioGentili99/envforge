@@ -24,4 +24,4 @@ exporter:
   env:
     REDIS_ADDR: redis://${node}:6379
   metrics: { port: 9121 }
-  resources: { cpus: 0.1, memory: 32Mi }
+  resources: { cpus: 0.25, memory: 32Mi }

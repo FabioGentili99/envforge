@@ -1,0 +1,149 @@
+# Unit tests for envforge.rules.yml, run with promtool (make test-rules).
+# Not loaded by Prometheus: rule_files only matches *.rules.yml.
+rule_files: [envforge.rules.yml]
+evaluation_interval: 30s
+
+tests:
+  # One node stops while the other keeps running: NodeDown fires for it only.
+  - interval: 30s
+    input_series:
+      - series: 'container_last_seen{env="etl", node="kafka", id="/docker/k1"}'
+        values: "0+30x20"
+      - series: 'container_last_seen{env="etl", node="processor", id="/docker/p1"}'
+        values: "0+30x6 stale"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: NodeDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: NodeDown
+        exp_alerts:
+          - exp_labels: { env: etl, node: processor, severity: critical }
+            exp_annotations:
+              summary: "Node processor of etl stopped while the rest of the environment runs"
+              description: "Last seen 3m 0s ago. Check `envforge logs --env etl processor` (also works after the container is gone)."
+
+  # `envforge down`: every node disappears together, nothing fires.
+  - interval: 30s
+    input_series:
+      - series: 'container_last_seen{env="etl", node="kafka", id="/docker/k1"}'
+        values: "0+30x6 stale"
+      - series: 'container_last_seen{env="etl", node="processor", id="/docker/p1"}'
+        values: "0+30x6 stale"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: NodeDown
+        exp_alerts: []
+
+  # down + up: the node comes back as a new container (new id); the old series must not fire.
+  - interval: 30s
+    input_series:
+      - series: 'container_last_seen{env="etl", node="kafka", id="/docker/k1"}'
+        values: "0+30x20"
+      - series: 'container_last_seen{env="etl", node="processor", id="/docker/p1"}'
+        values: "0+30x4 stale"
+      - series: 'container_last_seen{env="etl", node="processor", id="/docker/p2"}'
+        values: "_x5 150+30x15"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: NodeDown
+        exp_alerts: []
+
+  - interval: 30s
+    input_series:
+      - series: 'container_memory_working_set_bytes{env="etl", node="kafka", id="/docker/k1"}'
+        values: "950+0x10"
+      - series: 'container_spec_memory_limit_bytes{env="etl", node="kafka", id="/docker/k1"}'
+        values: "1000+0x10"
+      - series: 'container_memory_working_set_bytes{env="etl", node="processor", id="/docker/p1"}'
+        values: "500+0x10"
+      - series: 'container_spec_memory_limit_bytes{env="etl", node="processor", id="/docker/p1"}'
+        values: "1000+0x10"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: MemoryNearLimit
+        exp_alerts: []          # pending: `for: 2m`
+      - eval_time: 3m
+        alertname: MemoryNearLimit
+        exp_alerts:
+          - exp_labels: { env: etl, node: kafka, severity: warning }
+            exp_annotations:
+              summary: "etl/kafka uses 95% of its memory limit"
+              description: "At 100% the kernel kills the process (OOM). Raise resources.memory or reduce the load."
+
+  - interval: 30s
+    input_series:
+      - series: 'up{job="services", env="etl", node="processor", instance="etl/processor"}'
+        values: "1 1 0x10"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ScrapeTargetDown
+        exp_alerts:
+          - exp_labels: { job: services, env: etl, node: processor, instance: etl/processor, severity: warning }
+            exp_annotations:
+              summary: "Metrics endpoint of etl/processor is not answering"
+              description: "The node declares metrics: but its endpoint fails. Is the port right, and is the process up?"
+
+  # Growing lag fires; high but shrinking lag (the consumer is catching up) doesn't.
+  - interval: 30s
+    input_series:
+      - series: 'kafka_consumergroup_lag{env="etl", consumergroup="processor", topic="orders", partition="0"}'
+        values: "0+100x30"
+      - series: 'kafka_consumergroup_lag{env="etl", consumergroup="slow-but-recovering", topic="orders", partition="0"}'
+        values: "3000-50x30"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: KafkaConsumerLagGrowing
+        exp_alerts:
+          - exp_labels: { env: etl, consumergroup: processor, severity: warning }
+            exp_annotations:
+              summary: "Consumer group processor in etl is falling behind (2000 events waiting)"
+              description: "The lag is above 500 and still growing: the consumer is stopped, too slow or stuck in a rebalance."
+
+  # Throttling: bursty but cheap (exporter) doesn't fire, sustained and costly does.
+  - interval: 30s
+    input_series:
+      - series: 'container_cpu_cfs_periods_total{env="etl", node="kafka-exporter", id="/docker/e"}'
+        values: "0+300x30"
+      - series: 'container_cpu_cfs_throttled_periods_total{env="etl", node="kafka-exporter", id="/docker/e"}'
+        values: "0+150x30"     # 50% of periods...
+      - series: 'container_cpu_cfs_throttled_seconds_total{env="etl", node="kafka-exporter", id="/docker/e"}'
+        values: "0+0.6x30"     # ...but only 20ms lost per second
+      - series: 'container_cpu_cfs_periods_total{env="etl", node="kafka", id="/docker/k"}'
+        values: "0+300x30"
+      - series: 'container_cpu_cfs_throttled_periods_total{env="etl", node="kafka", id="/docker/k"}'
+        values: "0+120x30"     # 40% of periods
+      - series: 'container_cpu_cfs_throttled_seconds_total{env="etl", node="kafka", id="/docker/k"}'
+        values: "0+6x30"       # 200ms lost per second
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: CPUThrottled
+        exp_alerts:
+          - exp_labels: { env: etl, node: kafka, severity: info }
+            exp_annotations:
+              summary: "etl/kafka is CPU-throttled in 40% of periods"
+              description: "The node wants more CPU than resources.cpus allows, often in short bursts. Raise the limit if latency matters."
+
+  # Windows drives mounted over 9p and read-only filesystems are not the Docker host's disk.
+  - interval: 30s
+    input_series:
+      - series: 'node_filesystem_avail_bytes{host="local", mountpoint="/mnt/host/c", fstype="9p"}'
+        values: "5+0x20"
+      - series: 'node_filesystem_size_bytes{host="local", mountpoint="/mnt/host/c", fstype="9p"}'
+        values: "100+0x20"
+      - series: 'node_filesystem_readonly{host="local", mountpoint="/mnt/host/c", fstype="9p"}'
+        values: "0+0x20"
+      - series: 'node_filesystem_avail_bytes{host="local", mountpoint="/var/lib", fstype="ext4"}'
+        values: "5+0x20"
+      - series: 'node_filesystem_size_bytes{host="local", mountpoint="/var/lib", fstype="ext4"}'
+        values: "100+0x20"
+      - series: 'node_filesystem_readonly{host="local", mountpoint="/var/lib", fstype="ext4"}'
+        values: "0+0x20"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: HostDiskAlmostFull
+        exp_alerts:
+          - exp_labels: { host: local, mountpoint: /var/lib, fstype: ext4, severity: warning }
+            exp_annotations:
+              summary: "Docker host local: /var/lib has less than 10% free"
+              description: "Free space with `envforge doctor --fix --images` and `docker system prune`."

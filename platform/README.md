@@ -14,15 +14,17 @@ These files are embedded in the binary and copied to `~/.envforge/platform/` on 
 | Prometheus | Metrics storage (15 days / 2 GB) | http://localhost:9090 |
 | Loki | Log storage (15 days), read by Grafana and `envforge logs` | http://localhost:3100 (API) |
 | Alloy | Ships the logs of every envforge container to Loki, and scrapes nodes with `metrics:` into Prometheus | - |
+| Alertmanager | Groups and inhibits alerts from the [rules](prometheus/rules); sends nothing, read by `envforge alerts` | http://localhost:9093 |
 | Grafana | Dashboards, provisioned from [grafana/dashboards](grafana/dashboards) | http://localhost:3000 |
 
-Coming in the next Phase 2 steps: Alertmanager and alert rules.
 The local image registry comes with multi-host support (Phase 4).
 
 | Path | Content |
 |---|---|
 | [prometheus/prometheus.yml](prometheus/prometheus.yml) | Scrape jobs, `env`/`node` relabelling |
+| [prometheus/rules](prometheus/rules) | Alert rules and their promtool unit tests (`make test-rules`) |
+| [alertmanager/alertmanager.yml](alertmanager/alertmanager.yml) | Routing (no receivers), inhibition |
 | [loki/loki.yaml](loki/loki.yaml) | Single-process Loki, filesystem storage, retention |
 | [alloy/config.alloy](alloy/config.alloy) | Container discovery, log labels, service metrics scraping (remote write) |
-| [grafana/provisioning](grafana/provisioning) | Datasources (Prometheus, Loki) and dashboard provider |
+| [grafana/provisioning](grafana/provisioning) | Datasources (Prometheus, Loki, Alertmanager) and dashboard provider |
 | [grafana/dashboards](grafana/dashboards) | Dashboard JSON (fixed uids, linked from `envforge up`) |

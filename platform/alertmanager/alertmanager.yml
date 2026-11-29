@@ -1,0 +1,18 @@
+# Alertmanager configuration of the envforge platform (ADR-0032).
+# Alerts are not sent anywhere: they are read by `envforge alerts`, `envforge list`,
+# `envforge status` and Grafana (decision on OQ1). Add a receiver here to get notifications.
+route:
+  receiver: cli
+  group_by: [env, alertname]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 4h
+
+receivers:
+  - name: cli
+
+inhibit_rules:
+  # A node that is down obviously doesn't answer metrics scrapes: show only the cause.
+  - source_matchers: [alertname="NodeDown"]
+    target_matchers: [alertname="ScrapeTargetDown"]
+    equal: [env, node]

@@ -77,6 +77,7 @@ Metrics and logs for every environment on the host (Prometheus, Loki, Grafana; h
 ./bin/envforge up -f examples/etl-pipeline/envforge.yaml       # prints its dashboard link
 ./bin/envforge down -f examples/etl-pipeline/envforge.yaml
 ./bin/envforge logs --env etl processor                        # still there, read from Loki
+./bin/envforge alerts                                          # node down, memory near limit, Kafka lag...
 ./bin/envforge platform down      # history is kept (--volumes deletes it)
 ```
 

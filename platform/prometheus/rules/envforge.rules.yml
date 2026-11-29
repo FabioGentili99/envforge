@@ -1,0 +1,113 @@
+# Default alert rules of the envforge platform (ADR-0032).
+# Every alert carries env and node (where it applies) and a severity:
+#   critical: something is broken; warning: will break soon or degrades; info: worth a look.
+# Unit tests: envforge.rules.test.yml (make test-rules).
+groups:
+  - name: envforge-nodes
+    rules:
+      # cAdvisor stops reporting a container once it is gone, so "down" is a node that was seen
+      # in the last hour but not in the last 30s, while its environment still has running
+      # containers. A normal `envforge down` removes all nodes together and doesn't fire.
+      - alert: NodeDown
+        expr: |
+          (time() - max by (env, node) (max_over_time(container_last_seen{env!="", node!=""}[1h])) > 30)
+          and on (env)
+          (count by (env) (container_last_seen{env!=""}) > 0)
+        labels:
+          severity: critical
+        annotations:
+          summary: "Node {{ $labels.node }} of {{ $labels.env }} stopped while the rest of the environment runs"
+          description: "Last seen {{ $value | humanizeDuration }} ago. Check `envforge logs --env {{ $labels.env }} {{ $labels.node }}` (also works after the container is gone)."
+
+      - alert: MemoryNearLimit
+        expr: |
+          max by (env, node) (container_memory_working_set_bytes{env!=""} / (container_spec_memory_limit_bytes{env!=""} > 0)) > 0.9
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.env }}/{{ $labels.node }} uses {{ $value | humanizePercentage }} of its memory limit"
+          description: "At 100% the kernel kills the process (OOM). Raise resources.memory or reduce the load."
+
+      # Throttled in many periods AND losing real time: short bursts that cost a few
+      # milliseconds (typical for exporters answering a scrape) don't count.
+      - alert: CPUThrottled
+        expr: |
+          (
+            sum by (env, node) (rate(container_cpu_cfs_throttled_periods_total{env!=""}[5m]))
+              / sum by (env, node) (rate(container_cpu_cfs_periods_total{env!=""}[5m])) > 0.25
+          )
+          and
+          sum by (env, node) (rate(container_cpu_cfs_throttled_seconds_total{env!=""}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: info
+        annotations:
+          summary: "{{ $labels.env }}/{{ $labels.node }} is CPU-throttled in {{ $value | humanizePercentage }} of periods"
+          description: "The node wants more CPU than resources.cpus allows, often in short bursts. Raise the limit if latency matters."
+
+  - name: envforge-services
+    rules:
+      - alert: ScrapeTargetDown
+        expr: up{job="services"} == 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Metrics endpoint of {{ $labels.env }}/{{ $labels.node }} is not answering"
+          description: "The node declares metrics: but its endpoint fails. Is the port right, and is the process up?"
+
+      - alert: PostgresDown
+        expr: pg_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The exporter {{ $labels.env }}/{{ $labels.node }} can't reach its Postgres"
+
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The exporter {{ $labels.env }}/{{ $labels.node }} can't reach its Redis"
+
+      # Lag alone is normal under load; lag that keeps growing means the consumer can't keep up.
+      - alert: KafkaConsumerLagGrowing
+        expr: |
+          sum by (env, consumergroup) (kafka_consumergroup_lag) > 500
+          and
+          deriv(sum by (env, consumergroup) (kafka_consumergroup_lag)[5m:30s]) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Consumer group {{ $labels.consumergroup }} in {{ $labels.env }} is falling behind ({{ $value }} events waiting)"
+          description: "The lag is above 500 and still growing: the consumer is stopped, too slow or stuck in a rebalance."
+
+  - name: envforge-host
+    rules:
+      - alert: HostMemoryHigh
+        expr: 1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes > 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Docker host {{ $labels.host }} has {{ $value | humanizePercentage }} of its memory in use"
+          description: "On Docker Desktop this is the VM; raise its memory in Settings > Resources or stop an environment."
+
+      - alert: HostDiskAlmostFull
+        # Writable local filesystems only: on Docker Desktop, 9p mounts are Windows drives.
+        expr: |
+          (
+            node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|9p|drvfs"}
+              / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|9p|drvfs"} < 0.1
+          )
+          and node_filesystem_readonly == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Docker host {{ $labels.host }}: {{ $labels.mountpoint }} has less than 10% free"
+          description: "Free space with `envforge doctor --fix --images` and `docker system prune`."

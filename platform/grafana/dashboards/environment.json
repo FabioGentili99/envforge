@@ -526,7 +526,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 12,
+        "y": 18,
         "w": 24,
         "h": 1
       },
@@ -542,7 +542,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 19,
         "w": 12,
         "h": 8
       },
@@ -593,7 +593,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 13,
+        "y": 19,
         "w": 12,
         "h": 8
       },
@@ -644,7 +644,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 27,
         "w": 12,
         "h": 8
       },
@@ -694,7 +694,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 21,
+        "y": 27,
         "w": 12,
         "h": 8
       },
@@ -744,7 +744,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 35,
         "w": 12,
         "h": 8
       },
@@ -795,7 +795,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 29,
+        "y": 35,
         "w": 12,
         "h": 8
       },
@@ -843,7 +843,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 37,
+        "y": 43,
         "w": 24,
         "h": 1
       },
@@ -859,7 +859,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 38,
+        "y": 44,
         "w": 6,
         "h": 7
       },
@@ -910,7 +910,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 38,
+        "y": 44,
         "w": 6,
         "h": 7
       },
@@ -960,7 +960,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 38,
+        "y": 44,
         "w": 6,
         "h": 7
       },
@@ -1020,7 +1020,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 38,
+        "y": 44,
         "w": 6,
         "h": 7
       },
@@ -1068,7 +1068,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 45,
+        "y": 51,
         "w": 24,
         "h": 1
       },
@@ -1084,7 +1084,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 46,
+        "y": 52,
         "w": 24,
         "h": 6
       },
@@ -1224,7 +1224,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 52,
+        "y": 58,
         "w": 24,
         "h": 1
       },
@@ -1240,7 +1240,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 53,
+        "y": 59,
         "w": 12,
         "h": 7
       },
@@ -1286,7 +1286,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 53,
+        "y": 59,
         "w": 12,
         "h": 7
       },
@@ -1332,7 +1332,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 60,
+        "y": 66,
         "w": 24,
         "h": 14
       },
@@ -1360,6 +1360,144 @@
         "prettifyLogMessage": false
       },
       "description": "All nodes of the environment, newest first. Type in the Search box to filter (case-insensitive regex)."
+    },
+    {
+      "id": 27,
+      "type": "table",
+      "title": "Alerts",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "ALERTS{env=\"$env\"}",
+          "legendFormat": "",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No alerts"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Severity"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "critical": {
+                        "color": "red"
+                      },
+                      "warning": {
+                        "color": "orange"
+                      },
+                      "info": {
+                        "color": "blue"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "State"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "firing": {
+                        "color": "red"
+                      },
+                      "pending": {
+                        "color": "yellow"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        },
+        "noValue": "No alerts"
+      },
+      "description": "Pending and firing alerts of the environment (rules: platform/prometheus/rules). Also: envforge alerts --env $env",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "severity": 0,
+              "alertname": 1,
+              "node": 2,
+              "alertstate": 3
+            },
+            "renameByName": {
+              "severity": "Severity",
+              "alertname": "Alert",
+              "node": "Node",
+              "alertstate": "State"
+            }
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Severity",
+                "Alert",
+                "Node",
+                "State"
+              ]
+            }
+          }
+        }
+      ]
     }
   ]
 }

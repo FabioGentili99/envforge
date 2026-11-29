@@ -9,6 +9,15 @@ datasources:
     jsonData:
       timeInterval: 10s
 
+  - name: Alertmanager
+    uid: alertmanager
+    type: alertmanager
+    access: proxy
+    url: http://alertmanager:9093
+    jsonData:
+      implementation: prometheus
+      handleGrafanaManagedAlerts: false
+
   - name: Loki
     uid: loki
     type: loki

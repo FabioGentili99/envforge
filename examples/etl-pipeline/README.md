@@ -125,6 +125,11 @@ partitions ("Preparing to rebalance"), then "has failed, removing it" and "Stabi
 sets `session.timeout.ms` to 10s, so the wait is about 10 seconds. With the default of 45s, and runs
 shorter than that, a processor can sit idle forever.
 
+**Alerts.** With the platform running, stop the processor (`docker stop etl-processor`) and run
+`envforge alerts` after a minute: NodeDown fires for it (critical), and a few minutes later
+KafkaConsumerLagGrowing (the backlog passes 500 and keeps growing). `envforge list` shows the count.
+Start it again (`docker start etl-processor`): both resolve once the processor has caught up.
+
 **Logs after the fact.** With the platform running, `envforge down` doesn't lose the logs:
 `envforge logs --env etl --since 1h processor` reads them from Loki, and the dashboard's logs row
 searches them.
