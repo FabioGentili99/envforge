@@ -222,7 +222,7 @@ func ExecArgs(t Target, identityFile string, tty bool, remoteCmd []string) []str
 	return append(args, t.User+"@"+t.Address, "--", strings.Join(quoted, " "))
 }
 
-// shellQuote quotes s for a POSIX shell: 'it'\''s' for it's.
+// shellQuote quotes s for a POSIX shell: 'it'\”s' for it's.
 func shellQuote(s string) string {
 	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./=:@,+") == "" {
 		return s // nothing the shell would interpret
