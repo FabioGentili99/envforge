@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"os"
@@ -233,13 +234,44 @@ func newDoctorCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return printFindings(cmd, findings, o)
+			return printFindings(cmd, append(findings, hostFindings(cmd)...), o)
 		},
 	}
 	cmd.Flags().BoolVar(&o.Fix, "fix", false, "apply safe fixes")
 	cmd.Flags().BoolVar(&o.Volumes, "volumes", false, "with --fix: also delete kept volumes of environments that are down")
 	cmd.Flags().BoolVar(&o.Images, "images", false, "with --fix: also delete built images of environments that are down")
 	return cmd
+}
+
+// hostFindings checks that every registered remote host answers over ssh.
+func hostFindings(cmd *cobra.Command) []doctor.Finding {
+	reg, err := loadHosts()
+	if err != nil {
+		return []doctor.Finding{{Level: doctor.Fail, Subject: "hosts", Message: err.Error()}}
+	}
+	var out []doctor.Finding
+	for _, h := range reg.Hosts {
+		ctx, cancel := context.WithTimeout(cmd.Context(), 20*time.Second)
+		conn, err := host.ConnectRemote(ctx, h)
+		cancel()
+		subject := "host " + h.Name
+		if err != nil {
+			out = append(out, doctor.Finding{Level: doctor.Warn, Subject: subject, Message: "not reachable: " + lastLine(err.Error())})
+			continue
+		}
+		msg := "reachable via " + conn.Target
+		if conn.Target != h.SSH[0] {
+			msg += fmt.Sprintf(" (the preferred %s did not answer)", h.SSH[0])
+		}
+		_ = conn.Close()
+		out = append(out, doctor.Finding{Level: doctor.OK, Subject: subject, Message: msg})
+	}
+	return out
+}
+
+func lastLine(s string) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	return lines[len(lines)-1]
 }
 
 func printFindings(cmd *cobra.Command, findings []doctor.Finding, o doctor.Options) error {

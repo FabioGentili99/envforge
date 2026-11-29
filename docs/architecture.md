@@ -107,7 +107,7 @@ Primary goal: **learning**. Clear, understandable internals matter more than cov
 | **State** | `internal/state` | SQLite at `~/.envforge/state.db` (`ENVFORGE_HOME`): last status, spec hash, declared nodes and an event history. Docker labels are the ground truth ([ADR-0027](adr/0027-state-history-and-doctor.md)) |
 | **Doctor** | `internal/doctor` | Checks Docker/buildx and reconciles recorded state with live resources; `--fix` repairs safely |
 | **Docker fake** | `internal/dockertest` | In-memory implementation of the Docker API subset, shared by unit tests |
-| **Host manager** | `internal/host` | Registry of hosts. One Docker client per host (local socket or `ssh://`). Host bootstrap (monitoring agents) |
+| **Host manager** | `internal/host` | `local` (Docker Desktop) plus remote hosts from `~/.envforge/hosts.yaml`, reached with `ssh <target> docker system dial-stdio`; ordered fallback addresses; host facts ([ADR-0037](adr/0037-remote-hosts.md)). Later: host bootstrap (monitoring agents) |
 | **Image builder** | `internal/build` | Builds `build:` nodes with `docker buildx` from public git repos or local folders; BuildKit fetches git contexts itself ([ADR-0025](adr/0025-builds-via-docker-buildx.md)). Phase 4 adds target architectures and pushing to the local registry |
 | **Catalog** | `internal/catalog` + `catalog/` | Loads service templates (built-in + `~/.envforge/catalog`) and expands `service:` nodes into image nodes ([ADR-0024](adr/0024-catalog-template-format.md)). Exporters and dashboards come in Phase 2 |
 | **Network manager** | `internal/network` | Shared network, DNS names, published ports |

@@ -92,6 +92,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   faults, verifies a hypothesis (`always` / `eventually` PromQL checks), heals and measures the recovery;
   JSON report in `~/.envforge/experiments/`, summary in `history`, exit code 1 unless passed.
 - `examples/etl-pipeline/experiments`: kafka-latency, processor-crash, warehouse-loss.
+- Phase 4: remote hosts (ADR-0037). `envforge host add|list|check|remove` manages `~/.envforge/hosts.yaml`;
+  hosts are reached with `ssh <target> docker system dial-stdio` (no agent), trying several ssh targets in
+  order (e.g. Ethernet, then Wi-Fi). `host check` reports Docker, platform, memory, cgroup version and
+  warnings; `doctor` checks that every host is reachable.
+- `test/remote-host`: a Docker-in-Docker + sshd container standing in for a Raspberry Pi in tests.
 - `examples/etl-pipeline`: the processor survives losing its partitions during a commit (found with
   `chaos pause`) and counts it in `etl_commit_failures_total`.
 

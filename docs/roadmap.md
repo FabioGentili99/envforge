@@ -38,6 +38,18 @@
 - [x] `chaos partition` (between groups of nodes, or one group against the rest) and `chaos stress` (CPU workers and memory inside the node's limits, or `--neighbor`) ([ADR-0035](adr/0035-partition-and-stress.md))
 - [x] Experiments as code: steady state, faults, hypothesis (`always` / `eventually` checks), recovery time; `envforge experiment run|validate`; JSON reports and history; three ETL experiments ([ADR-0036](adr/0036-experiments-as-code.md))
 
+### Phase 4 progress
+
+No Pi is on the LAN yet: steps 1-5 are tested against [test/remote-host](../test/remote-host/README.md)
+(Docker-in-Docker reached over SSH), step 6 on real hardware.
+
+- [x] Remote hosts: `host add|list|check|remove`, `~/.envforge/hosts.yaml`, ssh transport (`docker system dial-stdio`), ordered fallback addresses (Ethernet/Wi-Fi), host facts and warnings, `doctor` checks hosts ([ADR-0037](adr/0037-remote-hosts.md))
+- [ ] Placement: `host:` on nodes, per-host memory budget (reserve), per-host port uniqueness, `plan` per host
+- [ ] Multi-host `up/down/status/logs/exec`: per-host networks, port-routed names via `extra_hosts` ([ADR-0009](adr/0009-cross-host-networking.md)), `ENVFORGE_HOST_IP`
+- [ ] Images for remote hosts: pulls on the host (multi-arch), builds for `linux/arm64` shipped over ssh (`docker save | docker load`) or a registry ([ADR-0007](adr/0007-multi-arch-images-and-local-registry.md))
+- [ ] Host agents: cAdvisor, node_exporter, Alloy on each host, pushing to the PC's platform; Pi temperature/throttling; chaos on remote hosts
+- [ ] Validation on a real Raspberry Pi 3B (Wi-Fi and Ethernet)
+
 ## Ideas (unscheduled)
 
 - Load generator integration (k6)
@@ -51,7 +63,6 @@
 | # | Question | Needed by |
 |---|---|---|
 | OQ2 | Web UI stack: server-rendered HTML + htmx (simple, Go-friendly) or a SPA? | Phase 5 |
-| OQ3 | Are the Pis wired (Ethernet) or on Wi-Fi? | Phase 4 |
 
 ## Resolved questions
 
@@ -62,5 +73,6 @@
 | Docker on the Windows host | Docker Desktop | [ADR-0009](adr/0009-cross-host-networking.md) |
 | Cross-host networking | Port-routed (non-flat): per-host bridges + same-number published ports + generated `extra_hosts` | [ADR-0009](adr/0009-cross-host-networking.md) |
 | Private git repos | Not needed (public repos only) | [architecture F7](architecture.md) |
+| OQ3: Pis wired or Wi-Fi | Wi-Fi now, Ethernet possible: hosts list several ssh addresses, tried in order | [ADR-0037](adr/0037-remote-hosts.md) |
 | OQ1: alert notification channel | None: alerts are shown by the CLI and Grafana; a receiver can be added to the Alertmanager config | [ADR-0032](adr/0032-alerts.md) |
 | Project name and license | envforge, MIT | [ADR-0017](adr/0017-project-name-license-and-layout.md) |
