@@ -40,3 +40,4 @@ ADRs are never deleted. Superseded ones are marked as such.
 | [0033](0033-generated-dashboards.md) | Grafana dashboards are generated from Python | Accepted |
 | [0034](0034-chaos-faults.md) | Chaos faults: self-reverting helpers, latency without netem | Accepted |
 | [0035](0035-partition-and-stress.md) | Partitions and stress inside a node's limits | Accepted |
+| [0036](0036-experiments-as-code.md) | Chaos experiments as code | Accepted |

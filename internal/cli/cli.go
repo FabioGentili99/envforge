@@ -65,6 +65,7 @@ func newRootCmd() *cobra.Command {
 		newPlatformCmd(),
 		newAlertsCmd(),
 		newChaosCmd(opts),
+		newExperimentCmd(opts),
 		newCatalogCmd(),
 		newSchemaCmd(),
 		newVersionCmd(),

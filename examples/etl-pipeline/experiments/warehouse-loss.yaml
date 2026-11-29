@@ -1,0 +1,35 @@
+# Hypothesis: 30% packet loss on the warehouse makes every database round trip slow (TCP
+# retransmission timeouts), but TCP hides the loss: throughput holds and nothing is skipped.
+#
+#   envforge experiment run -f examples/etl-pipeline/envforge.yaml examples/etl-pipeline/experiments/warehouse-loss.yaml
+apiVersion: envforge/v1
+kind: Experiment
+name: warehouse-loss
+description: Packet loss to Postgres slows flushes but loses nothing.
+
+steadyState:
+  - name: events are processed
+    query: sum(rate(etl_events_processed_total{env="$env"}[1m]))
+    above: 5
+  - name: flushes are fast
+    query: histogram_quantile(0.95, sum by (le) (rate(etl_flush_duration_seconds_bucket{env="$env"}[1m])))
+    below: 0.5
+
+faults:
+  - loss: { node: warehouse, percent: 30 }
+duration: 60s
+
+during:
+  - name: flushes slow down a lot
+    query: histogram_quantile(0.95, sum by (le) (rate(etl_flush_duration_seconds_bucket{env="$env"}[30s])))
+    above: 0.5
+    eventually: true
+  - name: throughput holds
+    query: sum(rate(etl_events_processed_total{env="$env"}[30s]))
+    above: 5
+  - name: nothing is skipped
+    query: sum(etl_events_skipped_total{env="$env"}) or vector(0)
+    below: 1
+
+recovery:
+  within: 90s

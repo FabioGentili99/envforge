@@ -88,6 +88,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Chaos faults appear as annotations on the environment and ETL dashboards, and in `envforge history`.
 - `envforge chaos partition <nodes> [<other-nodes>]` and `envforge chaos stress <node> --cpu N --memory SIZE
   [--neighbor]`; stress runs inside the node's cgroup so it counts against the node's own limits (ADR-0035).
+- Experiments as code (ADR-0036): `envforge experiment run|validate <file>` checks the steady state, injects
+  faults, verifies a hypothesis (`always` / `eventually` PromQL checks), heals and measures the recovery;
+  JSON report in `~/.envforge/experiments/`, summary in `history`, exit code 1 unless passed.
+- `examples/etl-pipeline/experiments`: kafka-latency, processor-crash, warehouse-loss.
 - `examples/etl-pipeline`: the processor survives losing its partitions during a commit (found with
   `chaos pause`) and counts it in `etl_commit_failures_total`.
 

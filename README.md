@@ -5,7 +5,7 @@
 [![CI](https://github.com/FabioGentili99/envforge/actions/workflows/ci.yml/badge.svg)](https://github.com/FabioGentili99/envforge/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Status: early development.** Single-host environments and their observability work (Phases 1 and 2 complete: metrics, logs, alerts, dashboards); chaos testing and Raspberry Pi hosts are next. See the [roadmap](docs/roadmap.md).
+> **Status: early development.** Single-host environments, their observability and chaos testing work (Phases 1-3 complete: metrics, logs, alerts, dashboards, fault injection, experiments); Raspberry Pi hosts are next. See the [roadmap](docs/roadmap.md).
 
 envforge turns a single YAML file into a running distributed system: N containerized nodes with their own
 resources, software and code, on a shared network with DNS, plus metrics, centralized logs, alerts and failure injection.
@@ -79,6 +79,7 @@ Metrics and logs for every environment on the host (Prometheus, Loki, Grafana; h
 ./bin/envforge logs --env etl processor                        # still there, read from Loki
 ./bin/envforge alerts                                          # node down, memory near limit, Kafka lag...
 ./bin/envforge chaos pause --env etl processor -d 15s           # break something, watch dashboards and alerts
+./bin/envforge experiment run --env etl examples/etl-pipeline/experiments/processor-crash.yaml   # hypothesis, fault, verdict
 ./bin/envforge platform down      # history is kept (--volumes deletes it)
 ```
 

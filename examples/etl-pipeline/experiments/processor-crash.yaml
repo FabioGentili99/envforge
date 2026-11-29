@@ -1,0 +1,33 @@
+# Hypothesis: when the processor crashes (SIGKILL, no graceful shutdown), events wait in Kafka
+# and nothing is lost: once it is back, it catches up and the lag drains within 90 seconds.
+#
+#   envforge experiment run -f examples/etl-pipeline/envforge.yaml examples/etl-pipeline/experiments/processor-crash.yaml
+apiVersion: envforge/v1
+kind: Experiment
+name: processor-crash
+description: A crashed processor catches up after restarting.
+
+steadyState:
+  - name: events are processed
+    query: sum(rate(etl_events_processed_total{env="$env"}[1m]))
+    above: 5
+  - name: lag is low
+    query: sum(kafka_consumergroup_lag{env="$env", consumergroup="processor"})
+    below: 500
+
+faults:
+  - kill: { node: processor }
+duration: 40s
+grace: 10s
+
+during:
+  - name: events pile up in Kafka (the processor is really down)
+    query: sum(kafka_consumergroup_lag{env="$env", consumergroup="processor"})
+    above: 200
+    eventually: true
+  - name: the sources keep producing
+    query: sum(rate(etl_events_produced_total{env="$env"}[30s]))
+    above: 5
+
+recovery:
+  within: 90s

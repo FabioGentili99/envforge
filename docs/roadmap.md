@@ -5,8 +5,8 @@
 | **0: Spike** | Learn the Docker SDK | Read a minimal `envforge.yaml`, create a bridge network, start 2 containers that reach each other by name, tear down | ✅ Done |
 | **1: MVP (single host)** | Usable for the ETL scenario | Spec model + JSON Schema + validation; `validate`, `plan`, `up`, `down`, `status`, `logs`, `exec`; build from public git repos; catalog v1 (postgres, kafka, redis, nginx); `dependsOn` + health checks; ports; labels; SQLite state; rollback; `doctor` | ✅ Done |
 | **2: Observability** | See everything | `platform up/down`; Prometheus, cAdvisor, node_exporter, Loki, Alloy, Grafana; provisioned dashboards; catalog exporters; Alertmanager + default rules, alerts in the CLI | ✅ Done |
-| **3: Chaos** | Test resilience | kill / pause / restart, latency, loss, partition, stress, heal; Grafana annotations | ⬜ Next |
-| **4: Multi-host (Raspberry Pi 3B)** | Real distribution | [ADR-0009](adr/0009-cross-host-networking.md) port-routed network driver; `host add/bootstrap`; SSH Docker clients; buildx multi-arch; local registry; placement + per-host budget validation | ⬜ |
+| **3: Chaos** | Test resilience | kill / pause / restart, latency, loss, partition, stress, heal; Grafana annotations; experiments as code | ✅ Done |
+| **4: Multi-host (Raspberry Pi 3B)** | Real distribution | [ADR-0009](adr/0009-cross-host-networking.md) port-routed network driver; `host add/bootstrap`; SSH Docker clients; buildx multi-arch; local registry; placement + per-host budget validation | ⬜ Next |
 | **5: UX** | Comfort | Web UI (topology, status, YAML editor, Grafana links); blueprints (etl-pipeline, microservices, web-app); snapshots save/restore | ⬜ |
 | **6: Release** | Publish v1.0.0 | User guide, GoReleaser binaries (windows/amd64, linux/amd64, linux/arm64), demo GIF, tagged release | ⬜ |
 
@@ -36,13 +36,13 @@
 
 - [x] Faults as self-reverting helper containers; `chaos latency` (TCP proxy, works without netem), `loss`, `pause`, `kill`, `restart`, `list`, `heal`; annotations on the dashboards; chaos in `envforge history` ([ADR-0034](adr/0034-chaos-faults.md))
 - [x] `chaos partition` (between groups of nodes, or one group against the rest) and `chaos stress` (CPU workers and memory inside the node's limits, or `--neighbor`) ([ADR-0035](adr/0035-partition-and-stress.md))
-- [ ] Experiments as code: a file with steady-state checks (PromQL) before, during and after a fault, and a report
+- [x] Experiments as code: steady state, faults, hypothesis (`always` / `eventually` checks), recovery time; `envforge experiment run|validate`; JSON reports and history; three ETL experiments ([ADR-0036](adr/0036-experiments-as-code.md))
 
 ## Ideas (unscheduled)
 
 - Load generator integration (k6)
 - Traffic matrix view between nodes
-- Test scenarios as code: `up` → run test → collect report → `down`
+- Multi-step experiments (fault A, then B) and a JSON Schema for experiment files
 - `envforge init` to scaffold an `envforge.yaml`; submit the schema to SchemaStore after publishing
 - VM provider (for different kernels)
 

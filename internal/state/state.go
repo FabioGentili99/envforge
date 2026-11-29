@@ -26,11 +26,12 @@ const (
 
 // Event kinds.
 const (
-	EventUp        = "up"
-	EventUpFailed  = "up-failed"
-	EventDown      = "down"
-	EventReconcile = "reconcile" // changed by `envforge doctor`
-	EventChaos     = "chaos"     // a fault injected or healed by `envforge chaos`
+	EventUp         = "up"
+	EventUpFailed   = "up-failed"
+	EventDown       = "down"
+	EventReconcile  = "reconcile"  // changed by `envforge doctor`
+	EventChaos      = "chaos"      // a fault injected or healed by `envforge chaos`
+	EventExperiment = "experiment" // a run of `envforge experiment`
 )
 
 // Environment is the recorded metadata of an environment.
@@ -196,8 +197,18 @@ func (s *Store) Reconcile(env, status, reason string) error {
 // Chaos records a chaos action (ADR-0034) in the history. The environment's
 // status doesn't change: a fault is temporary and reverts itself.
 func (s *Store) Chaos(env, detail string) error {
-	_, err := s.db.Exec(`INSERT INTO events (env, kind, at, duration_ms, detail) VALUES (?, ?, ?, 0, ?)`,
-		env, EventChaos, s.timestamp(), detail)
+	return s.event(env, EventChaos, 0, detail)
+}
+
+// Experiment records the outcome of a chaos experiment (ADR-0036).
+func (s *Store) Experiment(env string, took time.Duration, detail string) error {
+	return s.event(env, EventExperiment, took, detail)
+}
+
+// event appends to the history without changing the environment's status.
+func (s *Store) event(env, kind string, took time.Duration, detail string) error {
+	_, err := s.db.Exec(`INSERT INTO events (env, kind, at, duration_ms, detail) VALUES (?, ?, ?, ?, ?)`,
+		env, kind, s.timestamp(), took.Milliseconds(), detail)
 	return err
 }
 

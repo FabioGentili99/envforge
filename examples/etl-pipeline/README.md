@@ -147,6 +147,8 @@ Start it again (`docker start etl-processor`): both resolve once the processor h
 
 `envforge chaos list --env etl` shows what is active; `envforge history --env etl` keeps the record.
 
+**Experiments.** The same faults with a written hypothesis and a pass/fail verdict: see [experiments](experiments/README.md).
+
 **Logs after the fact.** With the platform running, `envforge down` doesn't lose the logs:
 `envforge logs --env etl --since 1h processor` reads them from Loki, and the dashboard's logs row
 searches them.

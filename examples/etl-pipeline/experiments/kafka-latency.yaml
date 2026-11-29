@@ -1,0 +1,40 @@
+# Hypothesis: 200ms of latency on every Kafka response slows the processor's offset commits,
+# but the pipeline keeps up: throughput holds, the lag stays bounded, flushes stay under a second.
+#
+#   envforge platform up
+#   envforge up -f examples/etl-pipeline/envforge.yaml
+#   envforge experiment run -f examples/etl-pipeline/envforge.yaml examples/etl-pipeline/experiments/kafka-latency.yaml
+apiVersion: envforge/v1
+kind: Experiment
+name: kafka-latency
+description: Slow Kafka responses must not stop the pipeline.
+
+steadyState:
+  - name: events are processed
+    query: sum(rate(etl_events_processed_total{env="$env"}[1m]))
+    above: 5
+  - name: lag is low
+    query: sum(kafka_consumergroup_lag{env="$env", consumergroup="processor"})
+    below: 500
+
+faults:
+  - latency: { node: kafka, delay: 200ms }
+duration: 90s
+
+during:
+  - name: flushes take longer (the fault is real)
+    query: histogram_quantile(0.95, sum by (le) (rate(etl_flush_duration_seconds_bucket{env="$env"}[30s])))
+    above: 0.2
+    eventually: true
+  - name: flushes stay under a second
+    query: histogram_quantile(0.95, sum by (le) (rate(etl_flush_duration_seconds_bucket{env="$env"}[30s])))
+    below: 1
+  - name: throughput holds
+    query: sum(rate(etl_events_processed_total{env="$env"}[30s]))
+    above: 5
+  - name: lag stays bounded
+    query: sum(kafka_consumergroup_lag{env="$env", consumergroup="processor"})
+    below: 1000
+
+recovery:
+  within: 60s
