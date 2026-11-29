@@ -119,6 +119,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Chaos faults work on nodes of remote hosts; `stress` uses `--neighbor` automatically on cgroup v2 hosts;
   partitions across hosts are refused for now.
 - Spec field `entrypoint` (overrides the image's entrypoint).
+- Phase 5: blueprints (ADR-0042). `envforge init <blueprint> [dir] [--name env]` copies a runnable starter
+  project (spec, code, README, experiments) and adapts it; `envforge blueprint list`. Blueprints are the
+  embedded examples: etl-pipeline, microservices, web-app.
+- `examples/web-app`: nginx + a standard-library Python app + Redis.
+- `examples/microservices`: gateway, users and orders services, open-workload traffic, hand-written metrics,
+  and the `users-latency` experiment.
 - `examples/etl-pipeline`: the processor survives losing its partitions during a commit (found with
   `chaos pause`) and counts it in `etl_commit_failures_total`.
 

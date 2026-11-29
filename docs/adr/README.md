@@ -46,3 +46,4 @@ ADRs are never deleted. Superseded ones are marked as such.
 | [0039](0039-multi-host-environments.md) | Multi-host environments: per-host clients, labels and port-routed names | Accepted |
 | [0040](0040-build-on-the-target-host.md) | Build images on the host that runs them | Accepted |
 | [0041](0041-host-agents.md) | Host agents: one Alloy per remote host, pushing to the platform | Accepted |
+| [0042](0042-blueprints.md) | Blueprints are the runnable examples | Accepted |

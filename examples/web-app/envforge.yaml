@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=../../schema/envforge.schema.json
+# A classic three-tier web app: nginx in front, a Python app, Redis behind it.
+# Blueprint: `envforge init web-app` copies this folder as a starting point.
+#
+#   envforge up   -f examples/web-app/envforge.yaml
+#   open http://localhost:8080                   # every reload counts a visit
+#   curl http://localhost:8080/api/visits
+#   envforge down -f examples/web-app/envforge.yaml [--volumes]
+#
+# Things to try: `envforge chaos kill --env webapp cache -d 30s` (the page reports Redis as
+# unavailable, then recovers), `envforge chaos latency --env webapp web 300ms`.
+apiVersion: envforge/v1
+name: webapp
+
+nodes:
+  - name: proxy
+    service: nginx
+    dependsOn: [web]
+    ports: ["8080:80"]
+    volumes:
+      - ./proxy/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./proxy/static:/usr/share/nginx/html:ro
+
+  - name: web
+    build:
+      path: ./web
+    dependsOn: [cache]
+    env:
+      GREETING: ${GREETING:-Hello from envforge}
+    healthcheck:
+      cmd: wget -q -O /dev/null http://localhost:8000/health
+    metrics: { port: 8000 }
+    resources: { cpus: 0.5, memory: 64Mi }
+
+  - name: cache
+    service: redis

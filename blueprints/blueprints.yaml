@@ -1,0 +1,13 @@
+# Blueprints: starter projects for `envforge init <name>` (ADR-0042).
+# Each one is a runnable example from examples/, embedded in the binary, so blueprints are
+# exactly what CI validates and what was tested; there is no second copy to drift.
+blueprints:
+  - name: etl-pipeline
+    example: etl-pipeline
+    description: Near-real-time data pipeline - Python sources, Kafka, a stream processor, Postgres; with experiments
+  - name: microservices
+    example: microservices
+    description: Services calling each other by name behind a gateway, with steady traffic and metrics; with an experiment
+  - name: web-app
+    example: web-app
+    description: Three tiers - nginx serving a page and proxying to a Python app, Redis behind it

@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../../schema/envforge.schema.json
+# Microservices that call each other by name, behind a gateway, with steady traffic.
+# Blueprint: `envforge init microservices` copies this folder as a starting point.
+#
+#   gateway (nginx) ─┬─> users            every order is checked with users first,
+#                    └─> orders ─> users  so users' latency and errors show up in orders
+#   traffic ─> gateway                    ~5 requests/s, all the time
+#
+#   envforge up   -f examples/microservices/envforge.yaml
+#   curl http://localhost:8081/api/orders
+#   envforge experiment run -f examples/microservices/envforge.yaml examples/microservices/experiments/users-latency.yaml
+#   envforge down -f examples/microservices/envforge.yaml
+apiVersion: envforge/v1
+name: shop
+
+nodes:
+  - name: gateway
+    service: nginx
+    dependsOn: [users, orders]
+    ports: ["8081:80"]
+    volumes:
+      - ./gateway/default.conf:/etc/nginx/conf.d/default.conf:ro
+
+  # One image, three nodes: the services folder holds all of them.
+  - name: users
+    build: { path: ./services }
+    command: [python, -u, users.py]
+    healthcheck: { cmd: wget -q -O /dev/null http://localhost:8000/health }
+    metrics: { port: 8000 }
+    resources: { cpus: 0.5, memory: 64Mi }
+
+  - name: orders
+    build: { path: ./services }
+    command: [python, -u, orders.py]
+    dependsOn: [users]
+    env:
+      USERS_TIMEOUT: "1"          # seconds: what orders waits for users before giving up
+    healthcheck: { cmd: wget -q -O /dev/null http://localhost:8000/health }
+    metrics: { port: 8000 }
+    resources: { cpus: 0.5, memory: 64Mi }
+
+  - name: traffic
+    build: { path: ./services }
+    command: [python, -u, traffic.py]
+    dependsOn: [gateway]
+    env:
+      RATE: ${RATE:-5}
+    resources: { cpus: 0.25, memory: 64Mi }

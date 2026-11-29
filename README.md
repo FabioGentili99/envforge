@@ -60,6 +60,15 @@ Requires Go and a running Docker daemon.
 
 ```sh
 go build -o bin/envforge ./cmd/envforge
+./bin/envforge blueprint list                     # etl-pipeline, microservices, web-app
+./bin/envforge init microservices myshop          # a runnable starter project
+cd myshop && ../bin/envforge up
+```
+
+Or run the examples in place:
+
+```sh
+go build -o bin/envforge ./cmd/envforge
 ./bin/envforge plan   -f examples/hello-deps/envforge.yaml   # dependency waves
 ./bin/envforge up     -f examples/hello-deps/envforge.yaml   # db first, app once db is healthy
 ./bin/envforge logs   -f examples/hello-deps/envforge.yaml --follow

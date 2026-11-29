@@ -10,10 +10,16 @@ import "embed"
 //go:embed catalog
 var Catalog embed.FS
 
-// Blueprints contains the built-in environment templates.
+// Blueprints lists the starter projects of `envforge init` (blueprints/blueprints.yaml).
 //
 //go:embed blueprints
 var Blueprints embed.FS
+
+// Examples contains the runnable examples; blueprints are copied from them.
+// "all:" keeps files such as .env.example and .dockerignore.
+//
+//go:embed all:examples
+var Examples embed.FS
 
 // Platform contains the configuration of the long-lived platform stack.
 //

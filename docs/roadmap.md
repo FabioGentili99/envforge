@@ -7,7 +7,7 @@
 | **2: Observability** | See everything | `platform up/down`; Prometheus, cAdvisor, node_exporter, Loki, Alloy, Grafana; provisioned dashboards; catalog exporters; Alertmanager + default rules, alerts in the CLI | ✅ Done |
 | **3: Chaos** | Test resilience | kill / pause / restart, latency, loss, partition, stress, heal; Grafana annotations; experiments as code | ✅ Done |
 | **4: Multi-host (Raspberry Pi 3B)** | Real distribution | [ADR-0009](adr/0009-cross-host-networking.md) port-routed network driver; `host add/bootstrap`; SSH Docker clients; builds on the target host; placement + per-host budget validation | ⬜ Next |
-| **5: UX** | Comfort | Web UI (topology, status, YAML editor, Grafana links); blueprints (etl-pipeline, microservices, web-app); snapshots save/restore | ⬜ |
+| **5: UX** | Comfort | Web UI (topology, status, YAML editor, Grafana links); blueprints (etl-pipeline, microservices, web-app); snapshots save/restore | ⬜ In progress |
 | **6: Release** | Publish v1.0.0 | User guide, GoReleaser binaries (windows/amd64, linux/amd64, linux/arm64), demo GIF, tagged release | ⬜ |
 
 ### Phase 1 progress
@@ -49,6 +49,12 @@ No Pi is on the LAN yet: steps 1-5 are tested against [test/remote-host](../test
 - [x] Images for remote hosts: pulled by the host (multi-arch); `build:` nodes built natively on their host over ssh (context streamed as tar, git fetched by the host; buildx or legacy builder) ([ADR-0040](adr/0040-build-on-the-target-host.md), supersedes ADR-0007)
 - [x] Host agents: `host bootstrap|unbootstrap`, one Alloy per host (embedded cAdvisor + node_exporter, service metrics, logs) pushing to the platform; temperature and CPU frequency panels, HostTemperatureHigh; chaos on remote nodes (`stress --neighbor` on cgroup v2) ([ADR-0041](adr/0041-host-agents.md))
 - [ ] Validation on a real Raspberry Pi 3B (Wi-Fi and Ethernet)
+
+### Phase 5 progress
+
+- [x] Blueprints: `envforge init <blueprint>` and `blueprint list`; blueprints are the embedded runnable examples, adapted on copy; new examples web-app and microservices ([ADR-0042](adr/0042-blueprints.md))
+- [ ] Snapshots: save and restore an environment's volumes (and spec), local and remote hosts
+- [ ] Web UI: `envforge ui` with topology, status, logs, Grafana links (decide OQ2)
 
 ## Ideas (unscheduled)
 

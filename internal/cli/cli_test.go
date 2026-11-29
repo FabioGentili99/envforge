@@ -67,3 +67,35 @@ func writeFile(t *testing.T, path, content string) {
 		t.Fatal(err)
 	}
 }
+
+// Every blueprint initialises into a project that validates where it lands.
+func TestInitBlueprints(t *testing.T) {
+	t.Setenv("ENVFORGE_HOME", t.TempDir())
+	for _, name := range []string{"etl-pipeline", "microservices", "web-app"} {
+		t.Run(name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "proj")
+			var out bytes.Buffer
+			if code := Run([]string{"init", name, dir, "--name", "mine"}, &out, &out); code != 0 {
+				t.Fatalf("init: %s", out.String())
+			}
+			out.Reset()
+			if code := Run([]string{"validate", "-f", filepath.Join(dir, "envforge.yaml")}, &out, &out); code != 0 {
+				t.Fatalf("validate: %s", out.String())
+			}
+			if !strings.Contains(out.String(), `environment "mine"`) {
+				t.Errorf("the environment was not renamed: %s", out.String())
+			}
+			spec, _ := os.ReadFile(filepath.Join(dir, "envforge.yaml"))
+			if strings.Contains(string(spec), "../../schema") || strings.Contains(string(spec), "examples/") {
+				t.Errorf("repository-relative paths left in the spec")
+			}
+			if _, err := os.Stat(filepath.Join(dir, "__pycache__")); err == nil {
+				t.Error("__pycache__ must not be copied")
+			}
+			out.Reset()
+			if code := Run([]string{"init", name, dir}, &out, &out); code == 0 || !strings.Contains(out.String(), "not empty") {
+				t.Errorf("init into a non-empty folder must be refused: %s", out.String())
+			}
+		})
+	}
+}
