@@ -2,12 +2,15 @@ package chaos
 
 import (
 	"context"
+	"fmt"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/moby/moby/api/types/container"
+	dnetwork "github.com/moby/moby/api/types/network"
 
 	"github.com/FabioGentili99/envforge/internal/dockertest"
 	"github.com/FabioGentili99/envforge/internal/labels"
@@ -163,5 +166,99 @@ func TestHealRevertsFaultsAndStartsNodes(t *testing.T) {
 	}
 	if again, _ := c.Heal(ctx, "etl", ""); len(again.Reverted)+len(again.Started) != 0 {
 		t.Errorf("second heal must be a no-op: %+v", again)
+	}
+}
+
+// withIPs gives the fake's nodes addresses on the environment network.
+func withIPs(f *dockertest.Fake) {
+	for i := range f.Containers {
+		ip := netip.MustParseAddr(fmt.Sprintf("172.18.0.%d", i+2))
+		f.Containers[i].NetworkSettings = &container.NetworkSettingsSummary{
+			Networks: map[string]*dnetwork.EndpointSettings{"envforge-etl": {IPAddress: ip}},
+		}
+	}
+}
+
+func TestPartitionCutsGroupOffFromTheRest(t *testing.T) {
+	c, f := setup(t)
+	f.Containers = append(f.Containers, container.Summary{ID: "etl-warehouse", Labels: labels.ForNode("etl", "warehouse"), State: container.StateRunning})
+	withIPs(f) // kafka .2, processor .3, warehouse .4
+	helperReports(f, Partition, "processor")
+
+	faults, err := c.Partition(context.Background(), "etl", []string{"processor"}, nil, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(faults) != 1 || faults[0].Spec != "from kafka,warehouse" {
+		t.Fatalf("faults = %+v, want one helper on processor cutting off everyone else", faults)
+	}
+	env := f.Created["etl-chaos-partition-processor"].Config.Env
+	if !slices.Contains(env, "CHAOS_PEERS=172.18.0.2,172.18.0.4") || !slices.Contains(env, "CHAOS_KIND=partition") {
+		t.Errorf("env = %v", env)
+	}
+}
+
+func TestPartitionErrors(t *testing.T) {
+	c, f := setup(t)
+	withIPs(f)
+	ctx := context.Background()
+	if _, err := c.Partition(ctx, "etl", []string{"kafka"}, []string{"kafka"}, 0); err == nil || !strings.Contains(err.Error(), "both sides") {
+		t.Errorf("same node on both sides: %v", err)
+	}
+	if _, err := c.Partition(ctx, "etl", []string{"nope"}, nil, 0); err == nil || !strings.Contains(err.Error(), "unknown node") {
+		t.Errorf("unknown node: %v", err)
+	}
+	if _, err := c.Partition(ctx, "etl", []string{"kafka", "processor"}, nil, 0); err == nil || !strings.Contains(err.Error(), "both sides") {
+		t.Errorf("nobody left on the other side: %v", err)
+	}
+}
+
+// A partition is all or nothing: if a later side fails, the earlier ones are undone.
+func TestPartitionRollsBackOnFailure(t *testing.T) {
+	c, f := setup(t)
+	f.Containers = append(f.Containers, container.Summary{ID: "etl-warehouse", Labels: labels.ForNode("etl", "warehouse"), State: container.StateRunning})
+	withIPs(f)
+	helperReports(f, Partition, "kafka")
+	bad := HelperName("etl", Partition, "processor")
+	f.Logs[bad], f.ExitCode[bad] = "envforge-chaos failed: iptables\n", 1
+
+	if _, err := c.Partition(context.Background(), "etl", []string{"kafka", "processor"}, []string{"warehouse"}, 0); err == nil {
+		t.Fatal("want an error")
+	}
+	if f.EventIndex("stop:etl-chaos-partition-kafka") < 0 {
+		t.Error("the side already cut (kafka) must be reverted")
+	}
+}
+
+func TestStressRunsInsideTheNodesCgroup(t *testing.T) {
+	c, f := setup(t)
+	helperReports(f, Stress, "kafka")
+	ctx := context.Background()
+	fault, err := c.Stress(ctx, "etl", "kafka", StressOptions{CPU: 2, MemoryMB: 256})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := f.Created["etl-chaos-stress-kafka"]
+	if h.HostConfig.CgroupParent != "/docker/etl-kafka" || fault.Spec != "2 cpu + 256MiB" {
+		t.Errorf("cgroup parent = %q, spec = %q", h.HostConfig.CgroupParent, fault.Spec)
+	}
+	if h.HostConfig.NetworkMode != "" || len(h.HostConfig.CapAdd) != 0 {
+		t.Errorf("stress needs no network namespace nor capabilities: %+v", h.HostConfig)
+	}
+	for _, want := range []string{"CHAOS_KIND=stress", "CHAOS_CPU=2", "CHAOS_MEMORY_MB=256"} {
+		if !slices.Contains(h.Config.Env, want) {
+			t.Errorf("env lacks %s", want)
+		}
+	}
+
+	helperReports(f, Stress, "processor")
+	if _, err := c.Stress(ctx, "etl", "processor", StressOptions{CPU: 1, Neighbor: true}); err != nil {
+		t.Fatal(err)
+	}
+	if p := f.Created["etl-chaos-stress-processor"].HostConfig.CgroupParent; p != "" {
+		t.Errorf("--neighbor runs outside the node's cgroup, got %q", p)
+	}
+	if _, err := c.Stress(ctx, "etl", "kafka", StressOptions{}); err == nil {
+		t.Error("stress without cpu or memory must be refused")
 	}
 }

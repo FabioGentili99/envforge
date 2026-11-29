@@ -23,3 +23,6 @@ coverage.html
 *.swp
 .DS_Store
 Thumbs.db
+
+# Python bytecode (chaos agent, examples, tools)
+__pycache__/

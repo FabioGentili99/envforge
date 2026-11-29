@@ -4,11 +4,13 @@ Runs in a helper container started with `--network container:<node>` and NET_ADM
 so every iptables rule and socket here belongs to the node. Configured by environment
 variables (set by envforge):
 
-  CHAOS_KIND      latency | loss | cleanup
+  CHAOS_KIND      latency | loss | partition | stress | cleanup
   CHAOS_TARGET    node name (for messages)
   CHAOS_DURATION  seconds; 0 = until stopped (envforge chaos heal)
   CHAOS_DELAY_MS, CHAOS_JITTER_MS, CHAOS_PORTS   latency
   CHAOS_LOSS      loss, 0..1
+  CHAOS_PEERS, CHAOS_PEER_NAMES                  partition (IPs, names for messages)
+  CHAOS_CPU, CHAOS_MEMORY_MB                     stress
 
 latency: Docker Desktop's kernel has no netem, so latency is added by a transparent TCP
 proxy. The node's listening ports are redirected (iptables REDIRECT) to a proxy that
@@ -17,6 +19,11 @@ Existing connections are reset (conntrack -D) so that they reconnect through the
 TCP only; a node's own outgoing connections are not delayed.
 
 loss: drops a random share of the packets the node sends (iptables statistic match).
+
+partition: drops every packet between the node and the peer IPs, in both directions.
+
+stress: CPU workers and allocated memory. envforge starts this helper inside the node's
+cgroup, so the load counts against the node's own limits (or, with --neighbor, outside it).
 
 The fault is reverted after CHAOS_DURATION or on SIGTERM (docker stop), whichever comes
 first. Every rule lives in an ENVFORGE_* chain, so `cleanup` can remove leftovers safely.
@@ -35,6 +42,7 @@ PROXY_BASE = 41000  # proxy ports: PROXY_BASE + index of the redirected port
 
 NAT_CHAIN = "ENVFORGE_LATENCY"
 LOSS_CHAIN = "ENVFORGE_LOSS"
+PARTITION_CHAIN = "ENVFORGE_PARTITION"
 
 
 def log(msg):
@@ -175,6 +183,71 @@ def cleanup_loss():
     run("iptables", "-X", LOSS_CHAIN, check=False)
 
 
+# ---- partition -------------------------------------------------------------
+
+async def partition(stop):
+    peers = [p for p in os.environ.get("CHAOS_PEERS", "").split(",") if p]
+    if not peers:
+        raise RuntimeError("no peers to cut off")
+    run("iptables", "-N", PARTITION_CHAIN)
+    run("iptables", "-I", "INPUT", "-j", PARTITION_CHAIN)
+    run("iptables", "-I", "OUTPUT", "-j", PARTITION_CHAIN)
+    for ip in peers:  # both directions: what the peers send and what the node sends them
+        run("iptables", "-A", PARTITION_CHAIN, "-s", ip, "-j", "DROP")
+        run("iptables", "-A", PARTITION_CHAIN, "-d", ip, "-j", "DROP")
+    log(f"injected partition on {TARGET} from {os.environ.get('CHAOS_PEER_NAMES', ','.join(peers))}{until()}")
+    try:
+        await stop.wait()
+    finally:
+        cleanup_partition()
+        log(f"reverted partition on {TARGET}")
+
+
+def cleanup_partition():
+    run("iptables", "-D", "INPUT", "-j", PARTITION_CHAIN, check=False)
+    run("iptables", "-D", "OUTPUT", "-j", PARTITION_CHAIN, check=False)
+    run("iptables", "-F", PARTITION_CHAIN, check=False)
+    run("iptables", "-X", PARTITION_CHAIN, check=False)
+
+
+# ---- stress ----------------------------------------------------------------
+
+def burn():
+    """A CPU worker: spins until terminated."""
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    while True:
+        pass
+
+
+async def stress(stop):
+    """CPU workers and/or memory that is allocated and touched. Run inside the node's
+    cgroup (--cgroup-parent), they count against the node's own cpus and memory limits."""
+    import multiprocessing
+
+    workers = int(os.environ.get("CHAOS_CPU", "0"))
+    mem_mb = int(os.environ.get("CHAOS_MEMORY_MB", "0"))
+    if workers <= 0 and mem_mb <= 0:
+        raise RuntimeError("nothing to stress: set cpu workers and/or memory")
+    procs = [multiprocessing.Process(target=burn, daemon=True) for _ in range(workers)]
+    for p in procs:
+        p.start()
+    hog = []
+    for _ in range(mem_mb):
+        block = bytearray(1 << 20)
+        for i in range(0, len(block), 4096):  # touch every page, so it is really resident
+            block[i] = 1
+        hog.append(block)
+    parts = ([f"{workers} cpu worker(s)"] if workers else []) + ([f"{mem_mb}MiB memory"] if mem_mb else [])
+    log(f"injected stress {' + '.join(parts)} on {TARGET}{until()}")
+    try:
+        await stop.wait()
+    finally:
+        for p in procs:
+            p.terminate()
+        hog.clear()
+        log(f"reverted stress on {TARGET}")
+
+
 # ---- main ------------------------------------------------------------------
 
 def until():
@@ -185,6 +258,7 @@ async def main():
     if KIND == "cleanup":
         cleanup_latency()
         cleanup_loss()
+        cleanup_partition()
         log(f"cleaned up network faults on {TARGET}")
         return
     stop = asyncio.Event()
@@ -193,7 +267,7 @@ async def main():
         loop.add_signal_handler(sig, stop.set)
     if DURATION:
         loop.call_later(DURATION, stop.set)
-    faults = {"latency": latency, "loss": loss}
+    faults = {"latency": latency, "loss": loss, "partition": partition, "stress": stress}
     if KIND not in faults:
         raise RuntimeError(f"unknown CHAOS_KIND {KIND!r}")
     await faults[KIND](stop)
@@ -203,6 +277,6 @@ if __name__ == "__main__":
     try:
         asyncio.run(main())
     except RuntimeError as e:
-        cleanup_latency() if KIND == "latency" else cleanup_loss()
+        {"latency": cleanup_latency, "loss": cleanup_loss, "partition": cleanup_partition}.get(KIND, lambda: None)()
         log(f"failed: {e}")
         raise SystemExit(1)

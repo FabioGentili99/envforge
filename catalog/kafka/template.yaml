@@ -35,10 +35,12 @@ node:
   volumes:
     - ${node}-data:/var/lib/kafka/data
   healthcheck:
-    cmd: /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1
-    interval: 3s
-    timeout: 15s
-    startPeriod: 5s
+    # A TCP check: Kafka opens its listeners at the end of broker startup. The Kafka CLI
+    # (kafka-broker-api-versions.sh) would be more thorough, but it starts a JVM on every
+    # check: 1-2 CPU cores for a moment every interval, which throttled the broker.
+    cmd: nc -z localhost 9092
+    interval: 2s
+    timeout: 5s
   resources: { cpus: 2, memory: 1Gi }
 # Prometheus exporter, added as node "<node>-exporter" (disable with params: {exporter: "false"}).
 # Metrics: topics, partitions, offsets, and consumer group lag (kafka_consumergroup_lag).

@@ -63,7 +63,8 @@ A template with an exporter automatically gets the `exporter` param (`"true"` by
 ## Rules for contributions
 
 - Images must be multi-arch (`linux/amd64` + `linux/arm64`) so they run on Raspberry Pi hosts.
-- Define a `healthcheck`: dependents wait for it.
+- Define a `healthcheck`: dependents wait for it. Keep it cheap: it runs every few seconds for the node's
+  whole life (a check that starts a JVM throttled Kafka, see ADR-0035).
 - Declare `minMemory` honestly (ADR-0016: a Pi 3B has ~700 MB for nodes).
 - Use named volumes only (`${node}-<something>`), no bind mounts, no `ports`, no `dependsOn`.
 - `go test ./internal/catalog/` checks that every template expands to a valid spec.

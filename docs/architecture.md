@@ -111,7 +111,7 @@ Primary goal: **learning**. Clear, understandable internals matter more than cov
 | **Image builder** | `internal/build` | Builds `build:` nodes with `docker buildx` from public git repos or local folders; BuildKit fetches git contexts itself ([ADR-0025](adr/0025-builds-via-docker-buildx.md)). Phase 4 adds target architectures and pushing to the local registry |
 | **Catalog** | `internal/catalog` + `catalog/` | Loads service templates (built-in + `~/.envforge/catalog`) and expands `service:` nodes into image nodes ([ADR-0024](adr/0024-catalog-template-format.md)). Exporters and dashboards come in Phase 2 |
 | **Network manager** | `internal/network` | Shared network, DNS names, published ports |
-| **Chaos engine** | `internal/chaos` | Fault injection through self-reverting helper containers: latency, loss, pause, kill, restart, heal ([ADR-0034](adr/0034-chaos-faults.md)) |
+| **Chaos engine** | `internal/chaos` | Fault injection through self-reverting helper containers: latency, loss, partition, stress, pause, kill, restart, heal ([ADR-0034](adr/0034-chaos-faults.md), [ADR-0035](adr/0035-partition-and-stress.md)) |
 | **Labels** | `internal/labels` | The `envforge.*` labels put on every Docker resource, and the matching filters |
 | **Monitor** | `internal/monitor` | Client side of the platform: reads log history from Loki (`envforge logs` for removed environments). Attaches the platform's Alloy to environment networks so service metrics are scraped ([ADR-0031](adr/0031-service-metrics.md)). Reads active alerts from Alertmanager |
 | **Platform** | `internal/platform` + `platform/` | The monitoring stack as an embedded envforge spec, copied to `~/.envforge/platform` and run by the executor ([ADR-0028](adr/0028-platform-as-an-environment.md)). Includes Loki + Alloy for logs ([ADR-0029](adr/0029-centralized-logs.md)); Alertmanager comes later in Phase 2, the registry in Phase 4 |
@@ -176,8 +176,8 @@ Every fault runs in a helper container that reverts it after `--duration` (defau
 | `chaos restart <node>` | Docker API (graceful stop + start) |
 | `chaos latency <node> 200ms --jitter 50ms` | transparent TCP proxy in a helper sharing the node's network namespace (iptables REDIRECT); Docker Desktop's kernel has no netem |
 | `chaos loss <node> 10` | iptables `statistic` DROP (helper) |
-| `chaos partition <a,b> <c,d>` | `iptables` DROP rules (helper), planned |
-| `chaos stress <node> --cpu 2` | stress helper, planned |
+| `chaos partition <a,b> [<c,d>]` | iptables DROP to and from the other group's IPs, in each first-group node's namespace ([ADR-0035](adr/0035-partition-and-stress.md)) |
+| `chaos stress <node> --cpu 2 --memory 256Mi` | CPU workers and resident memory in a helper inside the node's cgroup, counted against its limits; `--neighbor` loads the host instead |
 | `chaos heal [<node>]` | stops the helpers (each reverts its fault), starts nodes that are down |
 
 Faults appear as annotations on the dashboards (from the helpers' log lines in Loki) and in `envforge history`.

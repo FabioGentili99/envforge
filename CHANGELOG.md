@@ -86,6 +86,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   container that reverts it after `--duration` (default 1m, 0 = until healed) or when stopped; `down`
   reverts active faults first. Latency uses a transparent TCP proxy (Docker Desktop's kernel has no netem).
 - Chaos faults appear as annotations on the environment and ETL dashboards, and in `envforge history`.
+- `envforge chaos partition <nodes> [<other-nodes>]` and `envforge chaos stress <node> --cpu N --memory SIZE
+  [--neighbor]`; stress runs inside the node's cgroup so it counts against the node's own limits (ADR-0035).
 - `examples/etl-pipeline`: the processor survives losing its partitions during a commit (found with
   `chaos pause`) and counts it in `etl_commit_failures_total`.
 
@@ -95,6 +97,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The rollback of a failed `up` still kills immediately.
 - The `examples/etl-pipeline` processor uses a 10s Kafka session timeout.
 - The environment name `platform` is reserved.
+- Catalog kafka: the health check is a TCP check (`nc -z`); the Kafka CLI started a JVM every 3s, which
+  throttled the broker in 20-30% of periods. Kafka is healthy in ~8s instead of ~17s.
 - `status`, `list`, `logs` and `doctor` ignore helper containers (chaos faults): they are not nodes.
 - Catalog exporters and the small platform agents (node-exporter, Alloy, Alertmanager) have more CPU
   headroom: 0.1 cores throttled their scrape bursts.

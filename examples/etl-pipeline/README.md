@@ -36,10 +36,11 @@ dashboard: CPU, memory and network per node. The **ETL pipeline** dashboard (env
 right of any envforge dashboard) shows the pipeline itself: events in and out, consumer lag, event latency,
 flush duration and the warehouse tables; **Kafka** and **PostgreSQL** show the services. Things to look for:
 
-- **CPU throttled**: Kafka averages about half a core, yet is throttled in a good share of the
-  scheduling periods. The limit is enforced per 100 ms period, and the JVM's many threads burst past
-  the `cpus: 2` quota within a period. Averages hide this; throttling shows it. Lower `resources.cpus`
-  and watch the throttling rise and the `freshness` view fall behind.
+- **CPU throttled**: the limit is enforced per 100 ms period, so short bursts get throttled even when
+  the average is low. Averages hide this; throttling shows it. Try `envforge chaos stress --env etl
+  processor --cpu 2`: the processor's cgroup hits its 0.5-core cap, is throttled in every period, and its
+  flush time triples. (A true story: Kafka used to be throttled in 20-30% of periods at idle. A stress
+  test led to the cause, its health check starting a JVM every 3 seconds; see ADR-0035.)
 - **Memory used vs limit**: Kafka sits around 40% of its 1 GiB. Set `memory: 512Mi` to see it
   approach 100% (an OOM kill restarts nothing: the node just exits, and `envforge list` says degraded).
 - **Network**: the processor receives what the sources send, and sends far less to the warehouse.
@@ -139,6 +140,9 @@ Start it again (`docker start etl-processor`): both resolve once the processor h
 | `envforge chaos latency --env etl kafka 200ms -d 90s` | the processor's flush p95 jumps from ~80ms to ~240ms (every offset commit waits); throughput doesn't change, the producers send asynchronously |
 | `envforge chaos pause --env etl processor -d 15s` | longer than the 10s session timeout: Kafka gives the partitions away. On unpause the offset commit fails; the processor logs that the batch will be processed twice and continues (it used to crash: that's what this experiment found) |
 | `envforge chaos kill --env etl processor -d 0` | NodeDown fires within a minute, the lag grows; `envforge chaos heal --env etl` starts it again and it catches up |
+| `envforge chaos partition --env etl processor kafka -d 45s` | the processor can still reach Postgres but not Kafka: processing stops, lag builds up (~470 events in 45s); after the partition it reconnects and catches up within seconds |
+| `envforge chaos stress --env etl processor --cpu 2 -d 1m` | the processor's 0.5-core limit is shared with 2 busy workers: throttled in 100% of periods, flush p95 48ms → 145ms |
+| `envforge chaos stress --env etl kafka --memory 600Mi -d 1m` | Kafka's working set climbs to ~920 of its 1024 MiB and the kernel swaps Kafka's own memory out (~135 MiB). That's just under MemoryNearLimit's 90%: a bit more memory, held for 2 minutes, fires it |
 | `envforge chaos loss --env etl warehouse 30 -d 1m` | TCP retransmission timeouts: flush p95 goes from ~25ms to ~2s, yet throughput holds and nothing is lost. 30% loss hurts latency far more than 30% suggests |
 
 `envforge chaos list --env etl` shows what is active; `envforge history --env etl` keeps the record.

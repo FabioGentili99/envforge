@@ -35,7 +35,7 @@
 ### Phase 3 progress
 
 - [x] Faults as self-reverting helper containers; `chaos latency` (TCP proxy, works without netem), `loss`, `pause`, `kill`, `restart`, `list`, `heal`; annotations on the dashboards; chaos in `envforge history` ([ADR-0034](adr/0034-chaos-faults.md))
-- [ ] `chaos partition` (iptables between groups of nodes) and `chaos stress` (CPU, memory)
+- [x] `chaos partition` (between groups of nodes, or one group against the rest) and `chaos stress` (CPU workers and memory inside the node's limits, or `--neighbor`) ([ADR-0035](adr/0035-partition-and-stress.md))
 - [ ] Experiments as code: a file with steady-state checks (PromQL) before, during and after a fault, and a report
 
 ## Ideas (unscheduled)

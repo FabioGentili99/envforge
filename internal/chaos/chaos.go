@@ -35,10 +35,12 @@ const (
 
 // Kinds of faults.
 const (
-	Latency = "latency"
-	Loss    = "loss"
-	Pause   = "pause"
-	Kill    = "kill"
+	Latency   = "latency"
+	Loss      = "loss"
+	Pause     = "pause"
+	Kill      = "kill"
+	Partition = "partition"
+	Stress    = "stress"
 )
 
 // injectTimeout bounds the wait for a helper to report that its fault is active.
@@ -131,6 +133,138 @@ func (c *Chaos) KillNode(ctx context.Context, env, node string, d time.Duration)
 	return c.inject(ctx, env, node, Kill, "", d, func(target container.Summary) client.ContainerCreateOptions {
 		return c.dockerHelper(env, node, Kill, "docker kill", "docker start", d)
 	})
+}
+
+// Partition cuts every node of group a off from every node of group b, in both
+// directions. An empty b means every other node of the environment. The
+// helpers run on the nodes of a only: dropping a node's incoming and outgoing
+// packets is enough to block a connection both ways.
+func (c *Chaos) Partition(ctx context.Context, env string, a, b []string, d time.Duration) ([]Fault, error) {
+	ctrs, err := c.Docker.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: labels.EnvFilter(env)})
+	if err != nil {
+		return nil, fmt.Errorf("list containers: %w", err)
+	}
+	ips := map[string]string{}
+	for _, ctr := range ctrs.Items {
+		if node := ctr.Labels[labels.Node]; node != "" {
+			ips[node] = nodeIP(ctr, env)
+		}
+	}
+	if len(ips) == 0 {
+		return nil, fmt.Errorf("environment %q is not running", env)
+	}
+	inA := map[string]bool{}
+	for _, n := range a {
+		if _, ok := ips[n]; !ok {
+			return nil, fmt.Errorf("unknown node %q in %s (nodes: %s)", n, env, strings.Join(sortedKeys(ips), ", "))
+		}
+		inA[n] = true
+	}
+	if len(b) == 0 {
+		for _, n := range sortedKeys(ips) {
+			if !inA[n] {
+				b = append(b, n)
+			}
+		}
+	}
+	var peers []string
+	for _, n := range b {
+		ip, ok := ips[n]
+		switch {
+		case !ok:
+			return nil, fmt.Errorf("unknown node %q in %s (nodes: %s)", n, env, strings.Join(sortedKeys(ips), ", "))
+		case inA[n]:
+			return nil, fmt.Errorf("node %s is on both sides of the partition", n)
+		case ip == "":
+			return nil, fmt.Errorf("node %s has no address on the environment network (is it running?)", n)
+		}
+		peers = append(peers, ip)
+	}
+	if len(a) == 0 || len(b) == 0 {
+		return nil, errors.New("a partition needs nodes on both sides")
+	}
+
+	spec := "from " + strings.Join(b, ",")
+	var faults []Fault
+	for _, node := range a {
+		f, err := c.inject(ctx, env, node, Partition, spec, d, func(target container.Summary) client.ContainerCreateOptions {
+			return c.netHelper(env, node, target, Partition, map[string]string{
+				"CHAOS_PEERS": strings.Join(peers, ","), "CHAOS_PEER_NAMES": strings.Join(b, ","),
+			}, d)
+		})
+		if err != nil {
+			for _, done := range faults { // all or nothing: undo the sides already cut
+				_, _ = c.Docker.ContainerStop(ctx, done.Container, client.ContainerStopOptions{})
+			}
+			return nil, err
+		}
+		faults = append(faults, f)
+	}
+	return faults, nil
+}
+
+// StressOptions configures a stress fault.
+type StressOptions struct {
+	CPU      int  // busy CPU workers
+	MemoryMB int  // memory to allocate and keep resident
+	Neighbor bool // run next to the node (load the host) instead of inside its limits
+	Duration time.Duration
+}
+
+// Stress loads a node with CPU workers and/or allocated memory. By default the
+// helper runs inside the node's cgroup, so the load counts against the node's
+// own cpus and memory limits (cgroup v1, as on Docker Desktop). With Neighbor
+// it runs unconstrained beside it: a noisy neighbour that loads the whole host.
+func (c *Chaos) Stress(ctx context.Context, env, node string, o StressOptions) (Fault, error) {
+	if o.CPU < 0 || o.MemoryMB < 0 || (o.CPU == 0 && o.MemoryMB == 0) {
+		return Fault{}, errors.New("give --cpu workers and/or --memory to allocate")
+	}
+	var parts []string
+	if o.CPU > 0 {
+		parts = append(parts, fmt.Sprintf("%d cpu", o.CPU))
+	}
+	if o.MemoryMB > 0 {
+		parts = append(parts, fmt.Sprintf("%dMiB", o.MemoryMB))
+	}
+	spec := strings.Join(parts, " + ")
+	if o.Neighbor {
+		spec += " (neighbor)"
+	}
+	f, err := c.inject(ctx, env, node, Stress, spec, o.Duration, func(target container.Summary) client.ContainerCreateOptions {
+		opts := c.netHelper(env, node, target, Stress, map[string]string{
+			"CHAOS_CPU": strconv.Itoa(o.CPU), "CHAOS_MEMORY_MB": strconv.Itoa(o.MemoryMB),
+		}, o.Duration)
+		opts.HostConfig = &container.HostConfig{}
+		if !o.Neighbor {
+			// A child of the node's cgroup shares its limits (cgroupfs driver: /docker/<id>).
+			opts.HostConfig.CgroupParent = "/docker/" + target.ID
+		}
+		return opts
+	})
+	if err != nil && !o.Neighbor && strings.Contains(err.Error(), "start chaos helper") {
+		return Fault{}, fmt.Errorf("%w\nstress inside a node's limits needs cgroup v1 (Docker Desktop); on cgroup v2 hosts use --neighbor", err)
+	}
+	return f, err
+}
+
+// nodeIP returns the node's address on the environment network.
+func nodeIP(ctr container.Summary, env string) string {
+	if ctr.NetworkSettings == nil {
+		return ""
+	}
+	if ep := ctr.NetworkSettings.Networks["envforge-"+env]; ep != nil && ep.IPAddress.IsValid() {
+		return ep.IPAddress.String()
+	}
+	return ""
+}
+
+func sortedKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 // Restart stops the node gracefully and starts it again.

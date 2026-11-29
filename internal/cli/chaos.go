@@ -11,6 +11,7 @@ import (
 
 	"github.com/FabioGentili99/envforge/internal/chaos"
 	"github.com/FabioGentili99/envforge/internal/host"
+	"github.com/FabioGentili99/envforge/internal/spec"
 	"github.com/FabioGentili99/envforge/internal/state"
 )
 
@@ -19,7 +20,7 @@ const defaultChaosDuration = time.Minute
 func newChaosCmd(opts *options) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "chaos",
-		Short: "Inject failures into a running environment (latency, loss, pause, kill)",
+		Short: "Inject failures into a running environment (latency, loss, partition, stress, pause, kill)",
 		Long: "Inject failures into the nodes of a running environment to see how the system\n" +
 			"copes. Every fault runs in a helper container and reverts itself after --duration\n" +
 			"(default 1m; 0 = until healed), or earlier with `envforge chaos heal`.\n\n" +
@@ -28,7 +29,8 @@ func newChaosCmd(opts *options) *cobra.Command {
 	}
 	cmd.PersistentFlags().StringVar(&opts.env, "env", "", "environment name (default: name from the spec file)")
 	cmd.AddCommand(
-		newChaosLatencyCmd(opts), newChaosLossCmd(opts), newChaosPauseCmd(opts), newChaosKillCmd(opts),
+		newChaosLatencyCmd(opts), newChaosLossCmd(opts), newChaosPartitionCmd(opts), newChaosStressCmd(opts),
+		newChaosPauseCmd(opts), newChaosKillCmd(opts),
 		newChaosRestartCmd(opts), newChaosListCmd(opts), newChaosHealCmd(opts),
 	)
 	return cmd
@@ -169,6 +171,90 @@ func newChaosKillCmd(opts *options) *cobra.Command {
 	}
 	addDuration(cmd, &d)
 	return cmd
+}
+
+func newChaosPartitionCmd(opts *options) *cobra.Command {
+	var d time.Duration
+	cmd := &cobra.Command{
+		Use:   "partition <nodes> [<other-nodes>]",
+		Short: "Cut two groups of nodes off from each other",
+		Long: "Drop every packet between two groups of nodes, in both directions; nodes on the\n" +
+			"same side still talk. Groups are comma-separated node names. Without a second\n" +
+			"group, the first is cut off from every other node of the environment.",
+		Example: "  envforge chaos partition processor                    # isolate the processor\n" +
+			"  envforge chaos partition processor kafka,warehouse -d 2m",
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			a := splitNodes(args[0])
+			var b []string
+			if len(args) == 2 {
+				b = splitNodes(args[1])
+			}
+			return runChaos(cmd, opts, func(c *chaos.Chaos, env string) (string, error) {
+				faults, err := c.Partition(cmd.Context(), env, a, b, d)
+				if err != nil {
+					return "", err
+				}
+				var done []string
+				for _, f := range faults {
+					done = append(done, printInjected(cmd, f))
+				}
+				return strings.Join(done, "; "), nil
+			})
+		},
+	}
+	addDuration(cmd, &d)
+	return cmd
+}
+
+func newChaosStressCmd(opts *options) *cobra.Command {
+	var (
+		o   chaos.StressOptions
+		mem string
+	)
+	cmd := &cobra.Command{
+		Use:   "stress <node>",
+		Short: "Load a node's CPU and/or memory",
+		Long: "Run CPU workers and/or allocate memory inside the node's own limits\n" +
+			"(resources.cpus and resources.memory), so the node competes with the load:\n" +
+			"expect CPU throttling, slower responses, swapping or an OOM kill.\n" +
+			"With --neighbor, the load runs beside the node and loads the whole host instead.",
+		Example: "  envforge chaos stress processor --cpu 2\n" +
+			"  envforge chaos stress kafka --memory 512Mi -d 2m\n" +
+			"  envforge chaos stress kafka --cpu 4 --neighbor",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if mem != "" {
+				b, err := spec.ParseMemory(mem)
+				if err != nil {
+					return fmt.Errorf("--memory: %w", err)
+				}
+				o.MemoryMB = int(b >> 20)
+			}
+			return runChaos(cmd, opts, func(c *chaos.Chaos, env string) (string, error) {
+				f, err := c.Stress(cmd.Context(), env, args[0], o)
+				if err != nil {
+					return "", err
+				}
+				return printInjected(cmd, f), nil
+			})
+		},
+	}
+	cmd.Flags().IntVar(&o.CPU, "cpu", 0, "number of busy CPU workers")
+	cmd.Flags().StringVar(&mem, "memory", "", "memory to allocate and keep resident, e.g. 256Mi")
+	cmd.Flags().BoolVar(&o.Neighbor, "neighbor", false, "run beside the node, outside its limits (loads the host)")
+	addDuration(cmd, &o.Duration)
+	return cmd
+}
+
+func splitNodes(s string) []string {
+	var out []string
+	for _, n := range strings.Split(s, ",") {
+		if n = strings.TrimSpace(n); n != "" {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func newChaosRestartCmd(opts *options) *cobra.Command {
