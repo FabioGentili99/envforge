@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/FabioGentili99/envforge/internal/catalog"
+	"github.com/FabioGentili99/envforge/internal/placement"
 	"github.com/FabioGentili99/envforge/internal/platform"
 	"github.com/FabioGentili99/envforge/internal/spec"
 	"github.com/FabioGentili99/envforge/internal/version"
@@ -93,6 +94,14 @@ func loadSpec(opts *options) (*spec.Spec, error) {
 	// Templates contribute health checks and volumes: validate the expanded result too.
 	if err := s.Validate(); err != nil {
 		return nil, fmt.Errorf("%s (after expanding services): %w", opts.file, err)
+	}
+	// Placement: registered hosts, memory declared on remote hosts, cross-host ports (ADR-0038).
+	reg, err := loadHosts()
+	if err != nil {
+		return nil, err
+	}
+	if err := placement.Check(s, reg); err != nil {
+		return nil, fmt.Errorf("%s: %w", opts.file, err)
 	}
 	return s, nil
 }

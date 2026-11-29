@@ -1,13 +1,10 @@
 # TARGET SPEC (vision), not runnable yet: shows where envforge is heading.
-# Uses planned fields (hosts, network, alerts, image as an object) from docs/architecture.md and docs/roadmap.md.
+# Uses planned fields (network, alerts, image as an object) from docs/architecture.md and docs/roadmap.md.
+# Hosts are not declared here: they are registered once with `envforge host add pi-1 pi@192.168.1.50` (ADR-0037),
+# and nodes refer to them with `host:` (ADR-0038).
 # Near-real-time ETL pipeline: two data sources -> Kafka -> stream processor -> Postgres.
 apiVersion: envforge/v1
 name: etl-lab
-
-hosts:
-  - name: local
-  - name: pi-1                       # Raspberry Pi 3B, light nodes only (ADR-0016)
-    ssh: pi@192.168.1.50
 
 network:
   name: etl-net

@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
+	"sync"
 	"text/tabwriter"
 	"time"
 
@@ -17,6 +19,7 @@ import (
 	"github.com/FabioGentili99/envforge/internal/build"
 	"github.com/FabioGentili99/envforge/internal/executor"
 	"github.com/FabioGentili99/envforge/internal/host"
+	"github.com/FabioGentili99/envforge/internal/placement"
 	"github.com/FabioGentili99/envforge/internal/planner"
 	"github.com/FabioGentili99/envforge/internal/platform"
 	"github.com/FabioGentili99/envforge/internal/spec"
@@ -55,9 +58,69 @@ func newPlanCmd(opts *options) *cobra.Command {
 				return err
 			}
 			p.Render(cmd.OutOrStdout())
-			return nil
+			if len(placement.RemoteHosts(s)) == 0 {
+				return nil
+			}
+			cmd.Println("\nHosts:")
+			capacity := remoteCapacity(cmd, s)
+			for _, u := range placement.Usages(s, capacity) {
+				switch {
+				case u.Host == spec.LocalHost:
+					cmd.Printf("    %-8s %d node(s), %s of memory declared\n", u.Host, len(u.Nodes), placement.MiB(u.Declared))
+				case u.Capacity == 0:
+					cmd.Printf("  ? %-8s %d node(s), %s declared; memory budget not checked (host not reachable)\n", u.Host, len(u.Nodes), placement.MiB(u.Declared))
+				default:
+					icon := "✓"
+					if !u.Fits() {
+						icon = "✗"
+					}
+					cmd.Printf("  %s %-8s %d node(s), %s of %s available for nodes\n", icon, u.Host, len(u.Nodes), placement.MiB(u.Declared), placement.MiB(u.Capacity))
+				}
+			}
+			return placement.Budget(s, capacity)
 		},
 	}
+}
+
+// remoteCapacity connects to the remote hosts the spec uses and returns the
+// memory available for nodes on each (total minus reserve). Unreachable hosts
+// are reported and left out.
+func remoteCapacity(cmd *cobra.Command, s *spec.Spec) map[string]int64 {
+	reg, err := loadHosts()
+	if err != nil {
+		return nil
+	}
+	hosts := placement.RemoteHosts(s)
+	capacity := make(map[string]int64, len(hosts))
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for _, name := range hosts {
+		h, ok := reg.Get(name)
+		if !ok {
+			continue
+		}
+		wg.Go(func() {
+			ctx, cancel := context.WithTimeout(cmd.Context(), 30*time.Second)
+			defer cancel()
+			conn, err := host.ConnectRemote(ctx, h)
+			if err != nil {
+				cmd.PrintErrf("warning: %v\n", err)
+				return
+			}
+			defer conn.Close()
+			f, err := host.GetFacts(ctx, conn)
+			if err != nil {
+				cmd.PrintErrf("warning: host %s: %v\n", name, err)
+				return
+			}
+			reserve, _ := spec.ParseMemory(h.ReserveOrDefault())
+			mu.Lock()
+			capacity[name] = max(f.Memory-reserve, 1)
+			mu.Unlock()
+		})
+	}
+	wg.Wait()
+	return capacity
 }
 
 func newBuildCmd(opts *options) *cobra.Command {
@@ -111,6 +174,12 @@ func newUpCmd(opts *options) *cobra.Command {
 			s, err := loadSpec(opts)
 			if err != nil {
 				return err
+			}
+			if remote := placement.RemoteHosts(s); len(remote) > 0 {
+				if err := placement.Budget(s, remoteCapacity(cmd, s)); err != nil {
+					return err
+				}
+				return fmt.Errorf("nodes on remote hosts (%s) can't be started yet: multi-host `up` is the next Phase 4 step. `envforge plan` shows the placement", strings.Join(remote, ", "))
 			}
 			if err := runUp(cmd, s, opts.file, upOptions{keep: keep, timeout: timeout}); err != nil {
 				return err

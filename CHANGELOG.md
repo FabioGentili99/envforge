@@ -97,6 +97,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   order (e.g. Ethernet, then Wi-Fi). `host check` reports Docker, platform, memory, cgroup version and
   warnings; `doctor` checks that every host is reachable.
 - `test/remote-host`: a Docker-in-Docker + sshd container standing in for a Raspberry Pi in tests.
+- Node placement (ADR-0038): `host:` on a node (default `local`). Every command that loads a spec checks that
+  the host is registered, that remote nodes declare `resources.memory`, and that nodes reached from another
+  host publish their ports with the same number; `plan` and `up` check each remote host's memory budget
+  (total minus reserve) and `plan` shows a per-host table.
 - `examples/etl-pipeline`: the processor survives losing its partitions during a commit (found with
   `chaos pause`) and counts it in `etl_commit_failures_total`.
 
@@ -106,6 +110,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The rollback of a failed `up` still kills immediately.
 - The `examples/etl-pipeline` processor uses a 10s Kafka session timeout.
 - The environment name `platform` is reserved.
+- Host ports must be unique per host instead of per environment.
 - Catalog kafka: the health check is a TCP check (`nc -z`); the Kafka CLI started a JVM every 3s, which
   throttled the broker in 20-30% of periods. Kafka is healthy in ~8s instead of ~17s.
 - `status`, `list`, `logs` and `doctor` ignore helper containers (chaos faults): they are not nodes.

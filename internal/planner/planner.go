@@ -79,6 +79,9 @@ func (p *Plan) Render(w io.Writer) {
 func (p *Plan) describe(name string) string {
 	n := p.nodes[name]
 	var parts []string
+	if n.Remote() {
+		parts = append(parts, "on "+n.Host)
+	}
 	if n.Origin != "" {
 		parts = append(parts, n.Origin)
 	}

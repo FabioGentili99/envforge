@@ -63,10 +63,27 @@ type Node struct {
 	// Healthcheck defines when the node counts as ready. Without it, a node is
 	// ready as soon as it is running (or healthy, if its image has a HEALTHCHECK).
 	Healthcheck *Healthcheck `yaml:"healthcheck,omitempty"`
+	// Host places the node on a registered remote host (envforge host add), e.g.
+	// a Raspberry Pi. Default: "local", the machine running envforge (ADR-0038).
+	Host string `yaml:"host,omitempty"`
 	// Metrics declares a Prometheus endpoint served by the node. With the
 	// platform running, it is scraped automatically (ADR-0031).
 	Metrics *Metrics `yaml:"metrics,omitempty"`
 }
+
+// LocalHost is the host name of the machine running envforge.
+const LocalHost = "local"
+
+// HostName returns the node's host, "local" by default.
+func (n Node) HostName() string {
+	if n.Host == "" {
+		return LocalHost
+	}
+	return n.Host
+}
+
+// Remote reports whether the node runs on a remote host.
+func (n Node) Remote() bool { return n.HostName() != LocalHost }
 
 // Metrics is a Prometheus endpoint inside a node.
 type Metrics struct {

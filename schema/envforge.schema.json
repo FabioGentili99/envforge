@@ -115,7 +115,13 @@
           }
         },
         "healthcheck": { "$ref": "#/$defs/healthcheck" },
-        "metrics": { "$ref": "#/$defs/metrics" }
+        "metrics": { "$ref": "#/$defs/metrics" },
+        "host": {
+          "description": "Where the node runs: \"local\" (default, the machine running envforge) or a host registered with `envforge host add`, e.g. a Raspberry Pi. Nodes on remote hosts need resources.memory; nodes reached from another host must publish their ports with the same number (\"9092:9092\").",
+          "type": "string",
+          "pattern": "^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$|\\$\\{",
+          "examples": ["local", "pi1"]
+        }
       }
     },
     "metrics": {

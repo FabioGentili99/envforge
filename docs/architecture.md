@@ -122,6 +122,8 @@ Primary goal: **learning**. Clear, understandable internals matter more than cov
 The default file name is `envforge.yaml`, the same convention as `docker-compose.yaml`.
 Runnable examples live in [`examples/`](../examples/README.md). The target spec showing planned features (multi-host, alerts, generated images) is [`docs/vision/etl-pipeline.yaml`](vision/etl-pipeline.yaml). The editor schema is [`schema/envforge.schema.json`](../schema/envforge.schema.json).
 
+A node runs on `local` (the machine running envforge) unless it names a registered remote host with `host: pi1` ([ADR-0038](adr/0038-node-placement.md)). Placement is checked before anything starts: the host exists, remote nodes declare memory and fit the host's budget, and nodes reached from another host publish their ports with the same number.
+
 There are three ways to define a node:
 
 | Key | Meaning |

@@ -97,12 +97,21 @@ func TestValidatePortConflict(t *testing.T) {
 	s := nodes(nil, "a", "b")
 	s.Nodes[0].Ports = []string{"8080:80"}
 	s.Nodes[1].Ports = []string{"127.0.0.1:8080:9000"}
-	if err := s.Validate(); err == nil || !strings.Contains(err.Error(), "already published by node a") {
+	if err := s.Validate(); err == nil || !strings.Contains(err.Error(), "already published on host local by node a") {
 		t.Fatalf("error = %v, want port conflict", err)
 	}
 	s.Nodes[1].Ports = []string{"8080/udp"} // different protocol is fine
 	if err := s.Validate(); err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	// Ports are per host: the same port on two hosts is fine.
+	s.Nodes[1].Ports, s.Nodes[1].Host = []string{"8080:80"}, "pi1"
+	if err := s.Validate(); err != nil {
+		t.Fatalf("same port on another host: %v", err)
+	}
+	s.Nodes[1].Host = "Pi_1"
+	if err := s.Validate(); err == nil || !strings.Contains(err.Error(), `host "Pi_1"`) {
+		t.Errorf("invalid host name: %v", err)
 	}
 }
 

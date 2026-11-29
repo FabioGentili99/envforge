@@ -67,6 +67,7 @@ func (c *Catalog) expandNode(user spec.Node) ([]spec.Node, error) {
 			exp.Name = user.Name + "-exporter"
 			exp.DependsOn = []string{user.Name}
 			exp.Origin = t.Name + " exporter"
+			exp.Host = user.Host // next to the service it scrapes
 			nodes = append(nodes, exp)
 		case "false":
 		default:
@@ -127,6 +128,7 @@ func merge(base, user spec.Node) spec.Node {
 	out.Service, out.Version, out.Params = "", "", nil
 	out.DependsOn = user.DependsOn
 	out.Ports = user.Ports
+	out.Host = user.Host
 
 	if len(user.Command) > 0 {
 		out.Command = user.Command

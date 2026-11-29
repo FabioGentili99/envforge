@@ -40,7 +40,7 @@ func (s *Spec) Validate() error {
 		names[n.Name] = true
 	}
 
-	hostPorts := make(map[string]string) // "8080/tcp" -> node that publishes it
+	hostPorts := make(map[string]string) // "local 8080/tcp" -> node that publishes it
 	for i, n := range s.Nodes {
 		where := nodeRef(i, n)
 		sources := 0
@@ -69,6 +69,9 @@ func (s *Spec) Validate() error {
 		v.volumes(where, n, s.Dir)
 		v.healthcheck(where, n.Healthcheck)
 		v.metrics(where, n.Metrics)
+		if n.Host != "" && !hostNamePattern.MatchString(n.Host) {
+			v.add("%s: host %q: use the name of a registered host (lowercase letters, digits, dashes) or local", where, n.Host)
+		}
 	}
 
 	// Cycles can only be detected reliably once every reference is known to be valid.
@@ -112,9 +115,10 @@ func (v *validator) ports(where string, n Node, seen map[string]string) {
 			v.add("%s: ports: %v", where, err)
 			continue
 		}
-		key := fmt.Sprintf("%d/%s", p.HostPort, p.Protocol)
+		// Ports are per host: the same port can be published on two different hosts.
+		key := fmt.Sprintf("%s %d/%s", n.HostName(), p.HostPort, p.Protocol)
 		if other, ok := seen[key]; ok {
-			v.add("%s: ports: host port %s is already published by node %s", where, key, other)
+			v.add("%s: ports: host port %d/%s is already published on host %s by node %s", where, p.HostPort, p.Protocol, n.HostName(), other)
 			continue
 		}
 		seen[key] = n.Name
@@ -186,6 +190,9 @@ func (v *validator) metrics(where string, m *Metrics) {
 		v.add("%s: metrics.path %q must start with /", where, m.Path)
 	}
 }
+
+// hostNamePattern matches host names (see host.Registry); "local" matches too.
+var hostNamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$`)
 
 func nodeRef(i int, n Node) string {
 	if n.Name != "" {
