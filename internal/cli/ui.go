@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os/exec"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -18,8 +20,9 @@ import (
 
 func newUICmd() *cobra.Command {
 	var (
-		port int
-		open bool
+		port     int
+		open     bool
+		readOnly bool
 	)
 	cmd := &cobra.Command{
 		Use:   "ui",
@@ -27,7 +30,9 @@ func newUICmd() *cobra.Command {
 		Long: "Serve the web UI on http://localhost:<port> (localhost only) until Ctrl+C (ADR-0044).\n" +
 			"It shows every environment, an interactive topology (nodes grouped by host, with\n" +
 			"dependencies, state and active chaos faults), live logs, alerts, snapshots, history\n" +
-			"and links to Grafana. It is read-only: changes go through the CLI.",
+			"and links to Grafana. Its actions (up, down, restart, chaos, heal, experiments, editing\n" +
+			"the spec) run the same envforge commands in the background (ADR-0045); --read-only\n" +
+			"turns them off.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			st, err := openStateStrict()
@@ -47,7 +52,7 @@ func newUICmd() *cobra.Command {
 					}
 				}()
 				srv := &ui.Server{
-					Docker: d, State: st, SnapshotsDir: dir,
+					Docker: d, State: st, SnapshotsDir: dir, Runner: commandRunner{},
 					Connect: func(ctx context.Context, hosts []string) (map[string]host.Docker, error) {
 						cs, _, err := connectHosts(ctx, hosts)
 						out := map[string]host.Docker{}
@@ -57,6 +62,9 @@ func newUICmd() *cobra.Command {
 						}
 						return out, err
 					},
+				}
+				if readOnly {
+					srv.Runner = nil
 				}
 				ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 				if err != nil {
@@ -85,6 +93,7 @@ func newUICmd() *cobra.Command {
 	}
 	cmd.Flags().IntVar(&port, "port", 4173, "port to listen on (localhost only)")
 	cmd.Flags().BoolVar(&open, "open", false, "open the UI in the default browser")
+	cmd.Flags().BoolVar(&readOnly, "read-only", false, "only show: no actions, no spec editing")
 	return cmd
 }
 
@@ -99,4 +108,25 @@ func openBrowser(url string) {
 		c = exec.Command("xdg-open", url)
 	}
 	_ = c.Start()
+}
+
+// commandRunner runs envforge commands for the UI's actions, in-process, with
+// a fresh command tree each time: exactly what the same command line does.
+type commandRunner struct{}
+
+func (commandRunner) Run(ctx context.Context, args []string, out io.Writer) error {
+	root := newRootCmd()
+	root.SetArgs(args)
+	root.SetOut(out)
+	root.SetErr(out)
+	root.SetIn(strings.NewReader(""))
+	return root.ExecuteContext(ctx)
+}
+
+func (commandRunner) Validate(path string, data []byte) (ui.SpecInfo, error) {
+	s, err := loadSpecData(path, data)
+	if err != nil {
+		return ui.SpecInfo{}, err
+	}
+	return ui.SpecInfo{Name: s.Name, Nodes: len(s.Nodes)}, nil
 }

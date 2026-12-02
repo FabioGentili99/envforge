@@ -28,7 +28,7 @@ export default function App() {
           </nav>
         )}
         <span className="spacer" />
-        <span className="hint">read-only view · changes go through the CLI</span>
+        <span className="hint">every action shows its envforge command</span>
       </header>
       <main>{env ? <EnvPage env={env} /> : <EnvList />}</main>
     </div>

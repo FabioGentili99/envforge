@@ -113,7 +113,7 @@ Primary goal: **learning**. Clear, understandable internals matter more than cov
 | **Network manager** | `internal/network` | Shared network, DNS names, published ports |
 | **Experiments** | `internal/experiment` | Runs experiment files: steady state, faults, hypothesis, recovery; reports ([ADR-0036](adr/0036-experiments-as-code.md)) |
 | **Snapshots** | `internal/snapshot` | Save/restore named volumes on every host through the Docker archive API ([ADR-0043](adr/0043-snapshots.md)) |
-| **Web UI** | `internal/ui`, `web/` | `envforge ui`: embedded single-page app and a JSON + server-sent events API on localhost ([ADR-0044](adr/0044-web-ui.md)) |
+| **Web UI** | `internal/ui`, `web/` | `envforge ui`: embedded single-page app and a JSON + server-sent events API on localhost ([ADR-0044](adr/0044-web-ui.md)); actions run envforge's own commands as jobs ([ADR-0045](adr/0045-ui-actions.md)) |
 | **Chaos engine** | `internal/chaos` | Fault injection through self-reverting helper containers: latency, loss, partition, stress, pause, kill, restart, heal ([ADR-0034](adr/0034-chaos-faults.md), [ADR-0035](adr/0035-partition-and-stress.md)) |
 | **Labels** | `internal/labels` | The `envforge.*` labels put on every Docker resource, and the matching filters |
 | **Monitor** | `internal/monitor` | Client side of the platform: reads log history from Loki (`envforge logs` for removed environments). Attaches the platform's Alloy to environment networks so service metrics are scraped ([ADR-0031](adr/0031-service-metrics.md)). Reads active alerts from Alertmanager |

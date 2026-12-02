@@ -1,6 +1,7 @@
 // Package ui serves envforge's web UI (ADR-0044): a single-page app embedded
 // in the binary, and a small JSON API with server-sent events for live
-// updates. It only listens on localhost and only reads; changes stay in the CLI.
+// updates. It only listens on localhost. Changes run envforge's own commands
+// as background jobs (ADR-0045).
 package ui
 
 import (
@@ -43,7 +44,9 @@ type Server struct {
 	Connect      Connector   // remote hosts, on demand
 	State        *state.Store
 	SnapshotsDir string
+	Runner       Runner // runs envforge commands for actions; nil makes the UI read-only
 
+	jobs   jobs
 	mu     sync.Mutex
 	remote map[string]host.Docker // cached connections
 }
@@ -55,6 +58,17 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/environments/{env}", s.environment)
 	mux.HandleFunc("GET /api/environments/{env}/events", s.events)
 	mux.HandleFunc("GET /api/environments/{env}/logs", s.logs)
+	if s.Runner != nil {
+		mux.HandleFunc("POST /api/environments/{env}/actions", s.action)
+		mux.HandleFunc("GET /api/environments/{env}/spec", s.getSpec)
+		mux.HandleFunc("POST /api/environments/{env}/spec/check", s.checkSpec)
+		mux.HandleFunc("PUT /api/environments/{env}/spec", s.saveSpec)
+		mux.HandleFunc("GET /api/jobs/{id}/output", s.jobOutput)
+		mux.HandleFunc("POST /api/jobs/{id}/cancel", s.cancelJob)
+	}
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+		httpStatus(w, http.StatusNotFound, errors.New("no such API (is the UI read-only? see envforge ui --help)"))
+	})
 	app, _ := fs.Sub(dist, "dist")
 	mux.Handle("/", spa(app))
 	return localOnly(mux)
@@ -80,6 +94,10 @@ func localOnly(next http.Handler) http.Handler {
 func spa(app fs.FS) http.Handler {
 	files := http.FileServerFS(app)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 		p := strings.TrimPrefix(r.URL.Path, "/")
 		if p != "" {
 			if _, err := fs.Stat(app, p); err == nil {
@@ -116,19 +134,22 @@ type EnvSummary struct {
 
 // EnvDetail is everything the environment page shows.
 type EnvDetail struct {
-	Name      string             `json:"name"`
-	Status    string             `json:"status"`
-	Nodes     []NodeInfo         `json:"nodes"`
-	Hosts     []string           `json:"hosts"`
-	Alerts    []monitor.Alert    `json:"alerts"`
-	Faults    []chaos.Fault      `json:"faults"`
-	Snapshots []SnapshotInfo     `json:"snapshots"`
-	Links     []Link             `json:"links"`
-	Platform  bool               `json:"platform"` // the monitoring platform is running
-	History   []state.Event      `json:"history"`
-	Errors    []string           `json:"errors,omitempty"` // partial failures (e.g. a host offline)
-	Generated time.Time          `json:"generated"`
-	Record    *state.Environment `json:"record,omitempty"`
+	Name      string          `json:"name"`
+	Status    string          `json:"status"`
+	Nodes     []NodeInfo      `json:"nodes"`
+	Hosts     []string        `json:"hosts"`
+	Alerts    []monitor.Alert `json:"alerts"`
+	Faults    []chaos.Fault   `json:"faults"`
+	Snapshots []SnapshotInfo  `json:"snapshots"`
+	Links     []Link          `json:"links"`
+	Platform  bool            `json:"platform"` // the monitoring platform is running
+	History   []state.Event   `json:"history"`
+	Errors    []string        `json:"errors,omitempty"` // partial failures (e.g. a host offline)
+	// Actionable is set when the UI can change the environment (ADR-0045).
+	Actionable bool               `json:"actionable"`
+	Jobs       []Job              `json:"jobs"` // actions started from the UI, newest first
+	Generated  time.Time          `json:"generated"`
+	Record     *state.Environment `json:"record,omitempty"`
 }
 
 // NodeInfo is a node of the environment.
@@ -282,6 +303,11 @@ func (s *Server) detail(ctx context.Context, env string) (*EnvDetail, error) {
 	sort.Slice(d.Hosts, func(i, j int) bool {
 		return d.Hosts[i] == "local" || (d.Hosts[j] != "local" && d.Hosts[i] < d.Hosts[j])
 	})
+	if s.Runner != nil {
+		_, err := s.actionable(env)
+		d.Actionable = err == nil
+	}
+	d.Jobs = s.jobs.forEnv(env)
 	switch {
 	case len(nodes) == 0 && d.Status == "":
 		return nil, fmt.Errorf("unknown environment %q", env)

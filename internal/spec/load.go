@@ -18,6 +18,12 @@ func Load(path string) (*Spec, error) {
 	if err != nil {
 		return nil, err
 	}
+	return LoadData(path, data)
+}
+
+// LoadData is Load with the content given instead of read from path, e.g. an
+// unsaved edit (ADR-0045). Variables and relative paths still come from path's directory.
+func LoadData(path string, data []byte) (*Spec, error) {
 	dir, err := filepath.Abs(filepath.Dir(path))
 	if err != nil {
 		return nil, err

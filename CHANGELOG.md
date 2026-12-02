@@ -134,6 +134,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   history and Grafana links. JSON API with server-sent events. React + TypeScript + Vite in `web/`; the
   build is committed in `internal/ui/dist` and embedded, so building envforge needs no Node.js
   (`make ui` rebuilds it; CI checks it's up to date).
+- Web UI actions (ADR-0045): up, down (optionally deleting volumes), restart, chaos faults from the node
+  panel, heal, experiments from the spec's `experiments/` folder, and a spec editor validated as you type
+  (save, or save and restart). Actions run envforge's own commands in-process as cancellable background
+  jobs with live output; one at a time per environment. Every confirmation shows the equivalent command.
+  Changing requests need an `X-Envforge` header (CSRF guard); `envforge ui --read-only` turns actions off.
+- `spec.LoadData`: load a spec from content as if saved at a path (used to validate unsaved edits).
 - `examples/etl-pipeline`: the processor survives losing its partitions during a commit (found with
   `chaos pause`) and counts it in `etl_commit_failures_total`.
 

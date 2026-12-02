@@ -6,8 +6,8 @@
 | **1: MVP (single host)** | Usable for the ETL scenario | Spec model + JSON Schema + validation; `validate`, `plan`, `up`, `down`, `status`, `logs`, `exec`; build from public git repos; catalog v1 (postgres, kafka, redis, nginx); `dependsOn` + health checks; ports; labels; SQLite state; rollback; `doctor` | ✅ Done |
 | **2: Observability** | See everything | `platform up/down`; Prometheus, cAdvisor, node_exporter, Loki, Alloy, Grafana; provisioned dashboards; catalog exporters; Alertmanager + default rules, alerts in the CLI | ✅ Done |
 | **3: Chaos** | Test resilience | kill / pause / restart, latency, loss, partition, stress, heal; Grafana annotations; experiments as code | ✅ Done |
-| **4: Multi-host (Raspberry Pi 3B)** | Real distribution | [ADR-0009](adr/0009-cross-host-networking.md) port-routed network driver; `host add/bootstrap`; SSH Docker clients; builds on the target host; placement + per-host budget validation | ⬜ Next |
-| **5: UX** | Comfort | Web UI (topology, status, YAML editor, Grafana links); blueprints (etl-pipeline, microservices, web-app); snapshots save/restore | ⬜ In progress |
+| **4: Multi-host (Raspberry Pi 3B)** | Real distribution | [ADR-0009](adr/0009-cross-host-networking.md) port-routed network driver; `host add/bootstrap`; SSH Docker clients; builds on the target host; placement + per-host budget validation | ✅ Done, real-Pi validation pending |
+| **5: UX** | Comfort | Web UI (topology, status, YAML editor, Grafana links); blueprints (etl-pipeline, microservices, web-app); snapshots save/restore | ✅ Done |
 | **6: Release** | Publish v1.0.0 | User guide, GoReleaser binaries (windows/amd64, linux/amd64, linux/arm64), demo GIF, tagged release | ⬜ |
 
 ### Phase 1 progress
@@ -55,7 +55,7 @@ No Pi is on the LAN yet: steps 1-5 are tested against [test/remote-host](../test
 - [x] Blueprints: `envforge init <blueprint>` and `blueprint list`; blueprints are the embedded runnable examples, adapted on copy; new examples web-app and microservices ([ADR-0042](adr/0042-blueprints.md))
 - [x] Snapshots: `snapshot save|restore|list|delete`; volumes on every host via the Docker archive API, crash-consistent when live (nodes paused), clean after `down`; checksums ([ADR-0043](adr/0043-snapshots.md))
 - [x] Web UI: `envforge ui`, an embedded single-page app on localhost: environment list; interactive topology by host with live state, health and faults; live logs; alerts, faults, snapshots, history; Grafana links ([ADR-0044](adr/0044-web-ui.md))
-- [ ] Web UI actions: up/down, chaos and experiments, YAML editor with validation
+- [x] Web UI actions: up/down/restart, chaos and heal, experiments, spec editor with live validation; envforge's own commands run as cancellable jobs; CSRF guard ([ADR-0045](adr/0045-ui-actions.md))
 
 ## Ideas (unscheduled)
 

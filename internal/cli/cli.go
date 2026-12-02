@@ -81,7 +81,17 @@ func newRootCmd() *cobra.Command {
 
 // loadSpec loads the spec, expands catalog services and validates the result.
 func loadSpec(opts *options) (*spec.Spec, error) {
-	s, err := spec.Load(opts.file)
+	data, err := os.ReadFile(opts.file)
+	if err != nil {
+		return nil, err
+	}
+	return loadSpecData(opts.file, data)
+}
+
+// loadSpecData loads, expands and checks a spec whose content is given (the UI's editor).
+func loadSpecData(file string, data []byte) (*spec.Spec, error) {
+	opts := &options{file: file}
+	s, err := spec.LoadData(file, data)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", opts.file, err)
 	}

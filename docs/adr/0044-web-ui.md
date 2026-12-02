@@ -26,7 +26,7 @@ envforge is a single binary that users download ([ADR-0002](0002-language-go.md)
   The API reuses the CLI's packages (executor, chaos, monitor, snapshot, state). Remote hosts are connected on demand over ssh, as for the CLI ([ADR-0037](0037-remote-hosts.md)), and kept open while the UI runs.
 - **Server-sent events, not WebSockets**: the data flows one way, the browser reconnects on its own, and the standard library is enough.
 - **Localhost only**: it listens on 127.0.0.1 and rejects requests whose `Host` header isn't localhost. Otherwise a web page elsewhere could read the API through DNS rebinding. The API has no authentication, so it must never be exposed.
-- **Read-only first**: the first version only looks. Changes (up/down, chaos, editing the spec) stay in the CLI and come to the UI in a later step. Actions need confirmations, progress and error reporting; doing them later keeps this step small and safe.
+- **Read-only first** (actions came next, in [ADR-0045](0045-ui-actions.md)): the first version only looks. Changes (up/down, chaos, editing the spec) stay in the CLI and come to the UI in a later step. Actions need confirmations, progress and error reporting; doing them later keeps this step small and safe.
 - **Topology layout**: columns are start waves (a node is one column right of its deepest dependency, the order `up` starts them in), and there is one lane per host. An arrow points from a dependency to the nodes that wait for it. Arrows between hosts are dashed ("via host IP"), and arrows that skip columns arc above the nodes in between. A fault is shown with a ⚡ on its node.
 
 ## Consequences

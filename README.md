@@ -90,7 +90,7 @@ Metrics and logs for every environment on the host (Prometheus, Loki, Grafana; h
 ./bin/envforge chaos pause --env etl processor -d 15s           # break something, watch dashboards and alerts
 ./bin/envforge experiment run --env etl examples/etl-pipeline/experiments/processor-crash.yaml   # hypothesis, fault, verdict
 ./bin/envforge snapshot save --env etl before-change               # and later: snapshot restore
-./bin/envforge ui --open                                         # web UI: topology, live state and logs
+./bin/envforge ui --open                                         # web UI: topology, logs, actions, spec editor
 ./bin/envforge platform down      # history is kept (--volumes deletes it)
 ```
 

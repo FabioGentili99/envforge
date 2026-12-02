@@ -33,4 +33,8 @@ Commit `internal/ui/dist` together with your changes to `web/`. CI rebuilds the 
 | `src/components/EnvPage.tsx` | One environment: topology, node details, alerts, chaos, snapshots, history |
 | `src/components/Topology.tsx` | The graph: start-wave columns, one lane per host, dependency arrows |
 | `src/components/Logs.tsx` | Live logs with a regex filter |
+| `src/components/Jobs.tsx` | Actions running or done: live output, cancel ([ADR-0045](../docs/adr/0045-ui-actions.md)) |
+| `src/components/ChaosForm.tsx` | The chaos form of the node panel |
+| `src/components/SpecEditor.tsx` | Spec editor, validated by the server as you type |
+| `src/components/Confirm.tsx` | Confirmation dialog showing the equivalent command |
 | `src/styles.css` | Styles, light and dark themes |

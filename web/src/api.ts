@@ -74,7 +74,90 @@ export interface EnvDetail {
   history: HistoryEvent[];
   errors?: string[];
   record?: { specPath: string };
+  actionable: boolean; // the UI can change it (ADR-0045)
+  jobs: Job[];
   error?: string;
+}
+
+export interface Job {
+  id: string;
+  env: string;
+  title: string;
+  commands: string[];
+  started: string;
+  ended?: string;
+  running: boolean;
+  error?: string;
+}
+
+/** A change to an environment; the server builds the envforge commands from it. */
+export interface ActionRequest {
+  action: "up" | "down" | "restart" | "chaos" | "heal" | "experiment";
+  volumes?: boolean;
+  kind?: string;
+  node?: string;
+  value?: string;
+  duration?: string;
+  jitter?: string;
+  cpu?: number;
+  memory?: string;
+  neighbor?: boolean;
+  others?: string[];
+  file?: string;
+}
+
+export interface SpecFile {
+  path: string;
+  content: string;
+  experiments: { file: string; name: string; description?: string }[];
+}
+
+export interface CheckResult {
+  ok: boolean;
+  info?: { name: string; nodes: number };
+  error?: string;
+}
+
+// Every change carries this header: a page on another site can't add it (ADR-0045).
+async function send<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const r = await fetch(url, {
+    method,
+    headers: { "Content-Type": "application/json", "X-Envforge": "1" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await r.text();
+  let data: any;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    data = { error: text.trim() || r.statusText };
+  }
+  if (!r.ok && !(r.status === 422 && "ok" in data)) throw new Error(data.error ?? r.statusText);
+  return data as T;
+}
+
+const envURL = (env: string) => `/api/environments/${encodeURIComponent(env)}`;
+
+export const runAction = (env: string, req: ActionRequest) => send<Job>("POST", `${envURL(env)}/actions`, req);
+export const cancelJob = (id: string) => send<Job>("POST", `/api/jobs/${encodeURIComponent(id)}/cancel`);
+export const checkSpec = (env: string, content: string) => send<CheckResult>("POST", `${envURL(env)}/spec/check`, { content });
+export const saveSpec = (env: string, content: string) => send<CheckResult & { saved?: boolean }>("PUT", `${envURL(env)}/spec`, { content });
+
+export async function fetchSpec(env: string): Promise<SpecFile> {
+  const r = await fetch(`${envURL(env)}/spec`);
+  if (!r.ok) throw new Error((await r.json()).error ?? r.statusText);
+  return r.json();
+}
+
+/** Streams a job's output; onDone gets the finished job. Returns the unsubscribe function. */
+export function streamJob(id: string, onChunk: (s: string) => void, onDone: (j: Job) => void): () => void {
+  const es = new EventSource(`/api/jobs/${encodeURIComponent(id)}/output`);
+  es.onmessage = (ev) => onChunk(JSON.parse(ev.data));
+  es.addEventListener("done", (ev) => {
+    onDone(JSON.parse((ev as MessageEvent).data));
+    es.close();
+  });
+  return () => es.close();
 }
 
 export async function fetchEnvironments(): Promise<EnvSummary[]> {
@@ -96,6 +179,7 @@ export function watchEnvironment(env: string, onData: (d: EnvDetail) => void, on
     d.snapshots ??= [];
     d.links ??= [];
     d.history ??= [];
+    d.jobs ??= [];
     onData(d);
   };
   es.onerror = () => onError("connection to envforge ui lost, retrying…");
