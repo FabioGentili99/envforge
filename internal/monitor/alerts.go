@@ -19,17 +19,17 @@ type Alertmanager struct {
 
 // Alert is an active alert.
 type Alert struct {
-	Name        string
-	Severity    string // critical, warning, info
-	Env         string
-	Node        string
-	Summary     string
-	Description string
-	Since       time.Time
+	Name        string    `json:"name"`
+	Severity    string    `json:"severity"` // critical, warning, info
+	Env         string    `json:"env"`
+	Node        string    `json:"node"`
+	Summary     string    `json:"summary"`
+	Description string    `json:"description"`
+	Since       time.Time `json:"since"`
 	// Suppressed is set when the alert is silenced or inhibited by another
 	// alert (e.g. ScrapeTargetDown while its NodeDown fires).
-	Suppressed bool
-	Labels     map[string]string
+	Suppressed bool              `json:"suppressed"`
+	Labels     map[string]string `json:"labels"`
 }
 
 // severityRank orders alerts: critical first.

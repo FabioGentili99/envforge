@@ -37,22 +37,22 @@ const (
 
 // Environment is the recorded metadata of an environment.
 type Environment struct {
-	Name      string
-	Status    string
-	SpecPath  string   // absolute path of the spec used by the last up
-	SpecHash  string   // sha256 of that spec file's content
-	Nodes     []string // node names declared by that spec, sorted
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Name      string    `json:"name"`
+	Status    string    `json:"status"`
+	SpecPath  string    `json:"specPath"` // absolute path of the spec used by the last up
+	SpecHash  string    `json:"specHash"` // sha256 of that spec file's content
+	Nodes     []string  `json:"nodes"`    // node names declared by that spec, sorted
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // Event is one entry of an environment's history.
 type Event struct {
-	Env      string
-	Kind     string
-	At       time.Time
-	Duration time.Duration
-	Detail   string
+	Env      string        `json:"env"`
+	Kind     string        `json:"kind"`
+	At       time.Time     `json:"at"`
+	Duration time.Duration `json:"durationNs"`
+	Detail   string        `json:"detail"`
 }
 
 // Store persists environment metadata in SQLite.

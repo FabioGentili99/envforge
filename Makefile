@@ -8,7 +8,7 @@ LDFLAGS := -s -w \
 	-X $(PKG)/internal/version.Commit=$(COMMIT) \
 	-X $(PKG)/internal/version.Date=$(DATE)
 
-.PHONY: help build build-all test test-rules dashboards cover lint fmt tidy clean
+.PHONY: help build build-all test test-rules dashboards ui cover lint fmt tidy clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-10s %s\n",$$1,$$2}'
@@ -33,6 +33,9 @@ test-rules: ## Check and unit-test the platform's alert rules with promtool (nee
 
 dashboards: ## Regenerate the Grafana dashboards from tools/grafana/dashboards.py (needs Python 3)
 	python3 tools/grafana/dashboards.py
+
+ui: ## Rebuild the web UI into internal/ui/dist (needs Node.js 20+; commit the result)
+	cd web && npm ci && npm run build
 
 cover: ## Run tests with coverage report
 	go test -coverprofile=coverage.out ./...

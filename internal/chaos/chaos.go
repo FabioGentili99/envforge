@@ -49,13 +49,13 @@ const injectTimeout = 30 * time.Second
 
 // Fault is an active (or finished) fault, read back from its helper's labels.
 type Fault struct {
-	Kind      string
-	Env       string
-	Target    string
-	Spec      string
-	Until     time.Time // zero: until healed
-	Running   bool
-	Container string
+	Kind      string    `json:"kind"`
+	Env       string    `json:"env"`
+	Target    string    `json:"target"`
+	Spec      string    `json:"spec"`
+	Until     time.Time `json:"until"` // zero: until healed
+	Running   bool      `json:"running"`
+	Container string    `json:"container"`
 }
 
 // Describe returns e.g. "latency +200ms on etl/kafka".

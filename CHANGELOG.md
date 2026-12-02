@@ -128,6 +128,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Snapshots (ADR-0043): `envforge snapshot save|restore|list|delete` copies an environment's named volumes on
   every host (Docker archive API, gzip, checksums) with a copy of the spec. A live save pauses the nodes
   (crash-consistent); a save after `down` is clean and much faster. Restore needs the environment down.
+- Web UI (ADR-0044): `envforge ui [--port 4173] [--open]` serves a read-only single-page app on localhost:
+  environment list, an interactive topology (start-wave columns, one lane per host, dependency arrows,
+  live state, health and chaos faults), node details, live logs with a filter, alerts, faults, snapshots,
+  history and Grafana links. JSON API with server-sent events. React + TypeScript + Vite in `web/`; the
+  build is committed in `internal/ui/dist` and embedded, so building envforge needs no Node.js
+  (`make ui` rebuilds it; CI checks it's up to date).
 - `examples/etl-pipeline`: the processor survives losing its partitions during a commit (found with
   `chaos pause`) and counts it in `etl_commit_failures_total`.
 

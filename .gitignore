@@ -26,3 +26,6 @@ Thumbs.db
 
 # Python bytecode (chaos agent, examples, tools)
 __pycache__/
+
+# Web UI (web/): dependencies are installed with npm ci; the build is committed in internal/ui/dist
+web/node_modules/

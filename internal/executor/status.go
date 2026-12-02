@@ -14,13 +14,15 @@ import (
 
 // NodeStatus is the live state of one node.
 type NodeStatus struct {
-	Node   string
-	Host   string // "local" or a remote host
-	Image  string
-	State  string // e.g. "running", "exited"
-	Health string // "healthy", "unhealthy", "starting", or "" without healthcheck
-	Status string // human-readable, e.g. "Up 2 minutes"
-	Ports  string // published ports, e.g. "15432->5432/tcp"
+	Node string `json:"node"`
+	Host string `json:"host"` // "local" or a remote host
+	// DependsOn lists the node's dependencies (from its envforge.depends-on label).
+	DependsOn []string `json:"dependsOn"`
+	Image     string   `json:"image"`
+	State     string   `json:"state"`  // e.g. "running", "exited"
+	Health    string   `json:"health"` // "healthy", "unhealthy", "starting", or "" without healthcheck
+	Status    string   `json:"status"` // human-readable, e.g. "Up 2 minutes"
+	Ports     string   `json:"ports"`  // published ports, e.g. "15432->5432/tcp"
 }
 
 // Status reports the live state of an environment's nodes, sorted by name.
@@ -32,12 +34,13 @@ func (e *Executor) Status(ctx context.Context, env string) ([]NodeStatus, error)
 	out := make([]NodeStatus, 0, len(ctrs))
 	for _, c := range ctrs {
 		ns := NodeStatus{
-			Node:   c.Labels[labels.Node],
-			Host:   hostLabel(c),
-			Image:  c.Image,
-			State:  string(c.State),
-			Status: c.Status,
-			Ports:  formatPorts(c.Ports),
+			Node:      c.Labels[labels.Node],
+			Host:      hostLabel(c),
+			DependsOn: splitList(c.Labels[labels.DependsOn]),
+			Image:     c.Image,
+			State:     string(c.State),
+			Status:    c.Status,
+			Ports:     formatPorts(c.Ports),
 		}
 		ns.Health = health(c)
 		out = append(out, ns)
@@ -80,4 +83,11 @@ func formatPorts(ports []container.PortSummary) string {
 		}
 	}
 	return strings.Join(out, ", ")
+}
+
+func splitList(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, ",")
 }

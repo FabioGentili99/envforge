@@ -48,3 +48,4 @@ ADRs are never deleted. Superseded ones are marked as such.
 | [0041](0041-host-agents.md) | Host agents: one Alloy per remote host, pushing to the platform | Accepted |
 | [0042](0042-blueprints.md) | Blueprints are the runnable examples | Accepted |
 | [0043](0043-snapshots.md) | Snapshots: volumes copied through the Docker archive API | Accepted |
+| [0044](0044-web-ui.md) | Web UI: an embedded single-page app, read-only first | Accepted |
