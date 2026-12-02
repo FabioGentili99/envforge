@@ -97,7 +97,9 @@ func TestHostValidation(t *testing.T) {
 		}
 	}
 	path := filepath.Join(t.TempDir(), RegistryFile)
-	os.WriteFile(path, []byte("hosts:\n  - name: pi1\n    ssh: [pi@a]\n    sshh: x\n"), 0o644)
+	if err := os.WriteFile(path, []byte("hosts:\n  - name: pi1\n    ssh: [pi@a]\n    sshh: x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := LoadRegistry(path); err == nil {
 		t.Error("unknown fields in hosts.yaml must be rejected")
 	}

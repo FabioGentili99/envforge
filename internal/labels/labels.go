@@ -20,6 +20,7 @@ const (
 	// MetricsPort and MetricsPath describe a node's Prometheus endpoint. The
 	// platform's Alloy discovers and scrapes containers carrying them (ADR-0031).
 	MetricsPort = "envforge.metrics.port"
+	// MetricsPath is the HTTP path of the endpoint (see MetricsPort).
 	MetricsPath = "envforge.metrics.path"
 
 	// Chaos marks a fault's helper container (ADR-0034) and holds the fault

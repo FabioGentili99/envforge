@@ -176,7 +176,7 @@ func (c *Chaos) Loss(ctx context.Context, env, node string, percent float64, d t
 
 // PauseNode freezes every process of the node (docker pause) for d.
 func (c *Chaos) PauseNode(ctx context.Context, env, node string, d time.Duration) (Fault, error) {
-	return c.inject(ctx, env, node, Pause, "", d, func(target container.Summary) client.ContainerCreateOptions {
+	return c.inject(ctx, env, node, Pause, "", d, func(container.Summary) client.ContainerCreateOptions {
 		return c.dockerHelper(env, node, Pause, "docker pause", "docker unpause", d)
 	})
 }
@@ -184,7 +184,7 @@ func (c *Chaos) PauseNode(ctx context.Context, env, node string, d time.Duration
 // KillNode kills the node (SIGKILL) and starts it again after d. With d = 0
 // it stays down until `envforge chaos heal`.
 func (c *Chaos) KillNode(ctx context.Context, env, node string, d time.Duration) (Fault, error) {
-	return c.inject(ctx, env, node, Kill, "", d, func(target container.Summary) client.ContainerCreateOptions {
+	return c.inject(ctx, env, node, Kill, "", d, func(container.Summary) client.ContainerCreateOptions {
 		return c.dockerHelper(env, node, Kill, "docker kill", "docker start", d)
 	})
 }

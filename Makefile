@@ -46,7 +46,7 @@ cover: ## Run tests with coverage report
 	go test -coverprofile=coverage.out ./...
 	go tool cover -html=coverage.out -o coverage.html
 
-lint: ## Run golangci-lint
+lint: ## Run golangci-lint (CI uses v2.15.0; without a local install: docker run --rm -v "$(CURDIR):/src" -w /src golangci/golangci-lint:v2.15.0 golangci-lint run)
 	golangci-lint run
 
 fmt: ## Format code

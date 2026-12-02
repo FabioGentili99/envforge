@@ -76,7 +76,7 @@ func newExperimentRunCmd(opts *options) *cobra.Command {
 			if _, err := prom.Value(cmd.Context(), "vector(1)"); err != nil {
 				return fmt.Errorf("%w (experiments need the platform: envforge platform up)", err)
 			}
-			return withExecutor(cmd, envHosts(cmd, opts, env), func(ex *executor.Executor) error {
+			return withExecutor(cmd, envHosts(opts, env), func(ex *executor.Executor) error {
 				r := &experiment.Runner{Prom: prom, Chaos: &chaos.Chaos{Docker: ex.Docker, Remote: ex.Remote}, Out: cmd.OutOrStdout()}
 				rep, runErr := r.Run(cmd.Context(), e, env)
 				if rep != nil && rep.Result != "" {

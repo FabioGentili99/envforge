@@ -60,7 +60,7 @@ func newSnapshotSaveCmd(opts *options) *cobra.Command {
 				specPath, _ = filepath.Abs(opts.file)
 				specContent, _ = os.ReadFile(opts.file)
 			}
-			return withExecutor(cmd, envHosts(cmd, opts, env), func(ex *executor.Executor) error {
+			return withExecutor(cmd, envHosts(opts, env), func(ex *executor.Executor) error {
 				m := &snapshot.Manager{Docker: ex.Docker, Remote: ex.Remote, Dir: dir, Out: cmd.OutOrStdout()}
 				start := time.Now()
 				snap, err := m.Save(cmd.Context(), env, args[0], specPath, specContent)

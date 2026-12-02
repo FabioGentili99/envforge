@@ -36,6 +36,7 @@ On Windows, run `make` from Git Bash or WSL.
 2. Branch from `main`: `feat/<topic>`, `fix/<topic>`, `docs/<topic>`.
 3. Use [Conventional Commits](https://www.conventionalcommits.org): `feat(catalog): add redis template`.
 4. Add tests (use `internal/dockertest` to fake Docker), update docs and `CHANGELOG.md` (*Unreleased* section).
+   Before pushing, run `go test ./...` and `make lint` (golangci-lint v2.15.0, as in CI; the `lint` target shows how to run it with Docker).
 5. If you change the architecture, add an ADR in `docs/adr/` (copy `0000-template.md`).
 
 ## Adding a catalog service

@@ -57,8 +57,8 @@ func find(t *testing.T, fs []Finding, subject, substr string) Finding {
 
 func TestHealthyEnvironment(t *testing.T) {
 	d, f, st := setup(t)
-	st.UpStarted("etl", "", nil, []string{"db", "api"})
-	st.UpFinished("etl", time.Second, nil)
+	must(t, st.UpStarted("etl", "", nil, []string{"db", "api"}))
+	must(t, st.UpFinished("etl", time.Second, nil))
 	addNode(f, "etl", "db", container.StateRunning)
 	addNode(f, "etl", "api", container.StateRunning)
 	addNetwork(f, "etl")
@@ -79,8 +79,8 @@ func TestHealthyEnvironment(t *testing.T) {
 
 func TestDegradedEnvironmentIsReportedNotFixed(t *testing.T) {
 	d, f, st := setup(t)
-	st.UpStarted("etl", "", nil, []string{"db", "api"})
-	st.UpFinished("etl", time.Second, nil)
+	must(t, st.UpStarted("etl", "", nil, []string{"db", "api"}))
+	must(t, st.UpFinished("etl", time.Second, nil))
 	addNode(f, "etl", "db", container.StateRunning)
 	addNode(f, "etl", "api", container.StateExited)
 
@@ -96,8 +96,8 @@ func TestDegradedEnvironmentIsReportedNotFixed(t *testing.T) {
 
 func TestMissingContainerIsDetected(t *testing.T) {
 	d, f, st := setup(t)
-	st.UpStarted("etl", "", nil, []string{"db", "api"})
-	st.UpFinished("etl", time.Second, nil)
+	must(t, st.UpStarted("etl", "", nil, []string{"db", "api"}))
+	must(t, st.UpFinished("etl", time.Second, nil))
 	addNode(f, "etl", "db", container.StateRunning) // "api" was removed with docker rm
 
 	fs, _ := d.Run(context.Background(), Options{})
@@ -128,8 +128,8 @@ func TestAdoptsUnknownEnvironment(t *testing.T) {
 
 func TestRemovesLeftoversAfterDownOrFailedUp(t *testing.T) {
 	d, f, st := setup(t)
-	st.UpStarted("old", "", nil, []string{"db"})
-	st.UpFinished("old", time.Second, context.DeadlineExceeded) // failed, kept for debugging
+	must(t, st.UpStarted("old", "", nil, []string{"db"}))
+	must(t, st.UpFinished("old", time.Second, context.DeadlineExceeded)) // failed, kept for debugging
 	addNode(f, "old", "db", container.StateExited)
 	addNetwork(f, "old")
 
@@ -147,8 +147,8 @@ func TestRemovesLeftoversAfterDownOrFailedUp(t *testing.T) {
 
 func TestStaleUpRecordAndOrphanNetwork(t *testing.T) {
 	d, f, st := setup(t)
-	st.UpStarted("gone", "", nil, []string{"web"})
-	st.UpFinished("gone", time.Second, nil) // containers removed by hand afterwards
+	must(t, st.UpStarted("gone", "", nil, []string{"web"}))
+	must(t, st.UpFinished("gone", time.Second, nil)) // containers removed by hand afterwards
 	addNetwork(f, "gone")
 
 	fs, _ := d.Run(context.Background(), Options{Fix: true})
@@ -164,7 +164,7 @@ func TestStaleUpRecordAndOrphanNetwork(t *testing.T) {
 
 func TestVolumesAndImagesNeedExplicitFlags(t *testing.T) {
 	d, f, st := setup(t)
-	st.Down("demo", 0)
+	must(t, st.Down("demo", 0))
 	f.Volumes["demo-pgdata"] = labels.ForEnv("demo")
 	f.Images = []image.Summary{{ID: "sha256:abc", Labels: labels.ForNode("demo", "api"), Size: 3 << 20}}
 
@@ -195,5 +195,13 @@ func TestOldEngineInfo(t *testing.T) {
 		if strings.Contains(x.Message, "older than") {
 			t.Error("API 1.52 must not be reported as old")
 		}
+	}
+}
+
+// must fails the test on a setup error.
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
 	}
 }

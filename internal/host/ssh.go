@@ -72,7 +72,6 @@ func ConnectRemote(ctx context.Context, h Host) (*Connection, error) {
 		c, err := client.New(
 			client.WithHost("http://docker.envforge"), // not used for dialing; must be a valid URL
 			client.WithDialContext(func(ctx context.Context, _, _ string) (net.Conn, error) { return dialSSH(ctx, args) }),
-			client.WithAPIVersionNegotiation(),
 		)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", raw, err))

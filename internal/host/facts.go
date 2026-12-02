@@ -36,7 +36,7 @@ func GetFacts(ctx context.Context, d Infoer) (Facts, error) {
 	i := res.Info
 	return Facts{
 		ServerVersion: i.ServerVersion, OS: i.OperatingSystem, Kernel: i.KernelVersion, Arch: i.Architecture,
-		CPUs: i.NCPU, Memory: i.MemTotal, CgroupVersion: i.CgroupVersion, CgroupDriver: string(i.CgroupDriver),
+		CPUs: i.NCPU, Memory: i.MemTotal, CgroupVersion: i.CgroupVersion, CgroupDriver: i.CgroupDriver,
 		NoMemoryLimit: !i.MemoryLimit,
 	}, nil
 }

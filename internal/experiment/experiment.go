@@ -78,6 +78,7 @@ type Fault struct {
 	Kill      *NodeFault      `yaml:"kill,omitempty"`
 }
 
+// LatencyFault delays a node's TCP responses (envforge chaos latency).
 type LatencyFault struct {
 	Node   string        `yaml:"node"`
 	Delay  time.Duration `yaml:"delay"`
@@ -85,16 +86,19 @@ type LatencyFault struct {
 	Ports  []int         `yaml:"ports,omitempty"`
 }
 
+// LossFault drops a share of the packets a node sends (envforge chaos loss).
 type LossFault struct {
 	Node    string  `yaml:"node"`
 	Percent float64 `yaml:"percent"`
 }
 
+// PartitionFault cuts Nodes off from From, or from every other node (envforge chaos partition).
 type PartitionFault struct {
 	Nodes []string `yaml:"nodes"`
 	From  []string `yaml:"from,omitempty"` // default: every other node
 }
 
+// StressFault loads a node's CPU and/or memory (envforge chaos stress).
 type StressFault struct {
 	Node     string `yaml:"node"`
 	CPU      int    `yaml:"cpu,omitempty"`
@@ -102,6 +106,7 @@ type StressFault struct {
 	Neighbor bool   `yaml:"neighbor,omitempty"`
 }
 
+// NodeFault targets a whole node: pause or kill.
 type NodeFault struct {
 	Node string `yaml:"node"`
 }
@@ -217,11 +222,15 @@ func (f Fault) validate() error {
 	return nil
 }
 
-// GraceOrDefault, SteadyTimeoutOrDefault and RecoveryOrDefault apply defaults.
+// GraceOrDefault is the time between injecting the faults and the first check.
 func (e *Experiment) GraceOrDefault() time.Duration { return or(e.Grace, DefaultGrace) }
+
+// SteadyTimeoutOrDefault bounds the wait for the steady state before the faults.
 func (e *Experiment) SteadyTimeoutOrDefault() time.Duration {
 	return or(e.SteadyTimeout, DefaultSteadyTimeout)
 }
+
+// RecoveryOrDefault bounds the wait for the steady state after healing.
 func (e *Experiment) RecoveryOrDefault() time.Duration { return or(e.Recovery.Within, DefaultRecovery) }
 
 func or(d, def time.Duration) time.Duration {

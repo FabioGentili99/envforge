@@ -22,6 +22,7 @@ import (
 // Level is the severity of a finding.
 type Level int
 
+// Levels, from fine to failed.
 const (
 	OK Level = iota
 	Info

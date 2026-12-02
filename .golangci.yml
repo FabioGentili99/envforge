@@ -9,6 +9,18 @@ linters:
     - revive
     - unconvert
 
+  exclusions:
+    # Conventional unchecked errors: deferred Close on readers, printing to the
+    # terminal, os.Remove of temporary files... Errors that matter (Close after
+    # writing a file, a gzip writer's Close) are checked explicitly.
+    presets:
+      - std-error-handling
+
+  settings:
+    misspell:
+      ignore-rules:
+        - mosquitto # Eclipse Mosquitto, the MQTT broker
+
 formatters:
   enable:
     - gofmt

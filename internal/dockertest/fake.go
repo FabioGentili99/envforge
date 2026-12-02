@@ -61,6 +61,7 @@ func New() *Fake {
 	}
 }
 
+// Ping implements host.Docker.
 func (f *Fake) Ping(context.Context, client.PingOptions) (client.PingResult, error) {
 	v := f.APIVersion
 	if v == "" {
@@ -69,14 +70,17 @@ func (f *Fake) Ping(context.Context, client.PingOptions) (client.PingResult, err
 	return client.PingResult{APIVersion: v, OSType: "linux"}, nil
 }
 
+// ImageInspect implements host.Docker.
 func (f *Fake) ImageInspect(context.Context, string, ...client.ImageInspectOption) (client.ImageInspectResult, error) {
 	return client.ImageInspectResult{}, nil // every image is "already present"
 }
 
+// ImagePull implements host.Docker.
 func (f *Fake) ImagePull(context.Context, string, client.ImagePullOptions) (client.ImagePullResponse, error) {
 	return nil, errors.New("dockertest: ImagePull not supported (ImageInspect always succeeds)")
 }
 
+// ImageList implements host.Docker.
 func (f *Fake) ImageList(_ context.Context, o client.ImageListOptions) (client.ImageListResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -89,6 +93,7 @@ func (f *Fake) ImageList(_ context.Context, o client.ImageListOptions) (client.I
 	return client.ImageListResult{Items: out}, nil
 }
 
+// ImageRemove implements host.Docker.
 func (f *Fake) ImageRemove(_ context.Context, id string, _ client.ImageRemoveOptions) (client.ImageRemoveResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -96,6 +101,7 @@ func (f *Fake) ImageRemove(_ context.Context, id string, _ client.ImageRemoveOpt
 	return client.ImageRemoveResult{}, nil
 }
 
+// NetworkCreate implements host.Docker.
 func (f *Fake) NetworkCreate(_ context.Context, name string, o client.NetworkCreateOptions) (client.NetworkCreateResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -105,6 +111,7 @@ func (f *Fake) NetworkCreate(_ context.Context, name string, o client.NetworkCre
 	return client.NetworkCreateResult{ID: n.ID}, nil
 }
 
+// NetworkList implements host.Docker.
 func (f *Fake) NetworkList(_ context.Context, o client.NetworkListOptions) (client.NetworkListResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -141,6 +148,7 @@ func (f *Fake) NetworkInspect(_ context.Context, id string, _ client.NetworkInsp
 	return res, nil
 }
 
+// NetworkConnect implements host.Docker.
 func (f *Fake) NetworkConnect(_ context.Context, id string, o client.NetworkConnectOptions) (client.NetworkConnectResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -149,6 +157,7 @@ func (f *Fake) NetworkConnect(_ context.Context, id string, o client.NetworkConn
 	return client.NetworkConnectResult{}, nil
 }
 
+// NetworkDisconnect implements host.Docker.
 func (f *Fake) NetworkDisconnect(_ context.Context, id string, o client.NetworkDisconnectOptions) (client.NetworkDisconnectResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -156,6 +165,7 @@ func (f *Fake) NetworkDisconnect(_ context.Context, id string, o client.NetworkD
 	return client.NetworkDisconnectResult{}, nil
 }
 
+// VolumeCreate implements host.Docker.
 func (f *Fake) VolumeCreate(_ context.Context, o client.VolumeCreateOptions) (client.VolumeCreateResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -163,6 +173,7 @@ func (f *Fake) VolumeCreate(_ context.Context, o client.VolumeCreateOptions) (cl
 	return client.VolumeCreateResult{}, nil
 }
 
+// VolumeList implements host.Docker.
 func (f *Fake) VolumeList(_ context.Context, o client.VolumeListOptions) (client.VolumeListResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -175,6 +186,7 @@ func (f *Fake) VolumeList(_ context.Context, o client.VolumeListOptions) (client
 	return res, nil
 }
 
+// VolumeRemove implements host.Docker.
 func (f *Fake) VolumeRemove(_ context.Context, name string, _ client.VolumeRemoveOptions) (client.VolumeRemoveResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -182,6 +194,7 @@ func (f *Fake) VolumeRemove(_ context.Context, name string, _ client.VolumeRemov
 	return client.VolumeRemoveResult{}, nil
 }
 
+// ContainerCreate implements host.Docker.
 func (f *Fake) ContainerCreate(_ context.Context, o client.ContainerCreateOptions) (client.ContainerCreateResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -193,6 +206,7 @@ func (f *Fake) ContainerCreate(_ context.Context, o client.ContainerCreateOption
 	return client.ContainerCreateResult{ID: o.Name}, nil
 }
 
+// ContainerStart implements host.Docker.
 func (f *Fake) ContainerStart(_ context.Context, id string, _ client.ContainerStartOptions) (client.ContainerStartResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -208,6 +222,7 @@ func (f *Fake) ContainerStart(_ context.Context, id string, _ client.ContainerSt
 	return client.ContainerStartResult{}, nil
 }
 
+// ContainerInspect implements host.Docker.
 func (f *Fake) ContainerInspect(_ context.Context, id string, _ client.ContainerInspectOptions) (client.ContainerInspectResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -229,6 +244,7 @@ func (f *Fake) ContainerInspect(_ context.Context, id string, _ client.Container
 	return client.ContainerInspectResult{Container: container.InspectResponse{ID: id, State: st}}, nil
 }
 
+// ContainerList implements host.Docker.
 func (f *Fake) ContainerList(_ context.Context, o client.ContainerListOptions) (client.ContainerListResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -241,6 +257,7 @@ func (f *Fake) ContainerList(_ context.Context, o client.ContainerListOptions) (
 	return client.ContainerListResult{Items: out}, nil
 }
 
+// ContainerStop implements host.Docker.
 func (f *Fake) ContainerStop(_ context.Context, id string, _ client.ContainerStopOptions) (client.ContainerStopResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -253,6 +270,7 @@ func (f *Fake) ContainerStop(_ context.Context, id string, _ client.ContainerSto
 	return client.ContainerStopResult{}, nil
 }
 
+// ContainerRemove implements host.Docker.
 func (f *Fake) ContainerRemove(_ context.Context, id string, _ client.ContainerRemoveOptions) (client.ContainerRemoveResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -260,12 +278,14 @@ func (f *Fake) ContainerRemove(_ context.Context, id string, _ client.ContainerR
 	return client.ContainerRemoveResult{}, nil
 }
 
+// ContainerLogs implements host.Docker.
 func (f *Fake) ContainerLogs(_ context.Context, id string, _ client.ContainerLogsOptions) (client.ContainerLogsResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return io.NopCloser(bytes.NewReader(Multiplex(f.Logs[id]))), nil
 }
 
+// ContainerPause implements host.Docker.
 func (f *Fake) ContainerPause(_ context.Context, id string, _ client.ContainerPauseOptions) (client.ContainerPauseResult, error) {
 	f.SetState(id, container.StatePaused)
 	f.mu.Lock()
@@ -274,6 +294,7 @@ func (f *Fake) ContainerPause(_ context.Context, id string, _ client.ContainerPa
 	return client.ContainerPauseResult{}, nil
 }
 
+// ContainerUnpause implements host.Docker.
 func (f *Fake) ContainerUnpause(_ context.Context, id string, _ client.ContainerUnpauseOptions) (client.ContainerUnpauseResult, error) {
 	f.SetState(id, container.StateRunning)
 	f.mu.Lock()

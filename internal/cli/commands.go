@@ -224,7 +224,7 @@ func newDownCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runDown(cmd, env, envHosts(cmd, opts, env), do)
+			return runDown(cmd, env, envHosts(opts, env), do)
 		},
 	}
 	addEnvFlag(cmd, opts)
@@ -242,7 +242,7 @@ func newStatusCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			remote := envHosts(cmd, opts, env)
+			remote := envHosts(opts, env)
 			return withExecutor(cmd, remote, func(ex *executor.Executor) error {
 				nodes, err := ex.Status(cmd.Context(), env)
 				if err != nil {
@@ -253,7 +253,7 @@ func newStatusCmd(opts *options) *cobra.Command {
 					return nil
 				}
 				w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 3, ' ', 0)
-				hostCol := func(n executor.NodeStatus) string { return "" }
+				hostCol := func(executor.NodeStatus) string { return "" }
 				header := "NODE\tSTATE\tHEALTH\tSTATUS\tPORTS\tIMAGE"
 				if len(remote) > 0 {
 					header = "NODE\tHOST\tSTATE\tHEALTH\tSTATUS\tPORTS\tIMAGE"
@@ -307,7 +307,7 @@ func newLogsCmd(opts *options) *cobra.Command {
 			if history {
 				return printHistory(cmd, hq)
 			}
-			return withExecutor(cmd, envHosts(cmd, opts, env), func(ex *executor.Executor) error {
+			return withExecutor(cmd, envHosts(opts, env), func(ex *executor.Executor) error {
 				err := ex.Logs(cmd.Context(), env, lo, cmd.OutOrStdout())
 				switch {
 				case errors.Is(err, context.Canceled):
@@ -346,7 +346,7 @@ func newExecCmd(opts *options) *cobra.Command {
 			}
 			// Check the node exists, for a clearer error than docker's, and find its host.
 			nodeHost := spec.LocalHost
-			err = withExecutor(cmd, envHosts(cmd, opts, env), func(ex *executor.Executor) error {
+			err = withExecutor(cmd, envHosts(opts, env), func(ex *executor.Executor) error {
 				nodes, err := ex.Status(cmd.Context(), env)
 				if err != nil {
 					return err
@@ -424,14 +424,6 @@ func dash(s string) string {
 		return "-"
 	}
 	return s
-}
-
-func nodeNames(s *spec.Spec) []string {
-	names := make([]string, 0, len(s.Nodes))
-	for _, n := range s.Nodes {
-		names = append(names, n.Name)
-	}
-	return names
 }
 
 type upOptions struct {

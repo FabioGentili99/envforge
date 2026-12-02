@@ -42,7 +42,7 @@ func runChaos(cmd *cobra.Command, opts *options, fn func(c *chaos.Chaos, env str
 	if err != nil {
 		return err
 	}
-	return withExecutor(cmd, envHosts(cmd, opts, env), func(ex *executor.Executor) error {
+	return withExecutor(cmd, envHosts(opts, env), func(ex *executor.Executor) error {
 		detail, err := fn(&chaos.Chaos{Docker: ex.Docker, Remote: ex.Remote, Out: cmd.OutOrStdout()}, env)
 		if err != nil {
 			return err
@@ -291,7 +291,7 @@ func newChaosListCmd(opts *options) *cobra.Command {
 			}
 			var remote []string
 			if env != "" {
-				remote = envHosts(cmd, opts, env)
+				remote = envHosts(opts, env)
 			}
 			return withExecutor(cmd, remote, func(ex *executor.Executor) error {
 				faults, err := (&chaos.Chaos{Docker: ex.Docker, Remote: ex.Remote}).List(cmd.Context(), env)

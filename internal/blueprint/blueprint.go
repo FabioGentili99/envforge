@@ -164,7 +164,7 @@ func adapt(text, example string, rename func(string) string) string {
 
 // renamer replaces the environment name where it appears as such: the spec's
 // name, --env flags, and container names (<env>-<node>).
-func renamer(old, new string, nodes []struct {
+func renamer(old, name string, nodes []struct {
 	Name string `yaml:"name"`
 }) func(string) string {
 	nameLine := regexp.MustCompile(`(?m)^name: ` + regexp.QuoteMeta(old) + `\s*$`)
@@ -173,11 +173,11 @@ func renamer(old, new string, nodes []struct {
 	var replacements []string
 	for _, n := range nodes {
 		containers = append(containers, regexp.MustCompile(`\b`+regexp.QuoteMeta(old+"-"+n.Name)+`\b`))
-		replacements = append(replacements, new+"-"+n.Name)
+		replacements = append(replacements, name+"-"+n.Name)
 	}
 	return func(text string) string {
-		text = nameLine.ReplaceAllString(text, "name: "+new)
-		text = envFlag.ReplaceAllString(text, "--env "+new)
+		text = nameLine.ReplaceAllString(text, "name: "+name)
+		text = envFlag.ReplaceAllString(text, "--env "+name)
 		for i, re := range containers {
 			text = re.ReplaceAllString(text, replacements[i])
 		}

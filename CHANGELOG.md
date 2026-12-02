@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A host address that resolves to no IPv4 address is reported clearly, instead of with a trailing `<nil>`.
+
 ## [1.0.0] - 2026-12-03
 
 The first release. envforge turns one YAML file into a running multi-node environment, on your computer

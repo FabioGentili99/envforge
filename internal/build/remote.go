@@ -161,12 +161,13 @@ func WriteContext(w io.Writer, dir string) error {
 			hdr.Name += "/"
 		}
 		// Windows has no Unix permissions: make files readable and scripts runnable.
-		if hdr.Typeflag == tar.TypeReg {
+		switch hdr.Typeflag {
+		case tar.TypeReg:
 			hdr.Mode = 0o644
 			if info.Mode()&0o111 != 0 || strings.HasSuffix(rel, ".sh") {
 				hdr.Mode = 0o755
 			}
-		} else if hdr.Typeflag == tar.TypeDir {
+		case tar.TypeDir:
 			hdr.Mode = 0o755
 		}
 		hdr.Uid, hdr.Gid, hdr.Uname, hdr.Gname = 0, 0, "", ""

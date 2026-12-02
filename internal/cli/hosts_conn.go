@@ -37,7 +37,7 @@ func recordedNodes(s *spec.Spec) []string {
 
 // envHosts returns the remote hosts an environment uses: from the spec when it
 // describes this environment, otherwise from what `up` recorded.
-func envHosts(cmd *cobra.Command, opts *options, env string) []string {
+func envHosts(opts *options, env string) []string {
 	if s, err := loadSpec(opts); err == nil && s.Name == env {
 		return placement.RemoteHosts(s)
 	}

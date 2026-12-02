@@ -16,8 +16,11 @@ func ResolveIPv4(ctx context.Context, addr string) (string, error) {
 		return ip.String(), nil
 	}
 	ips, err := net.DefaultResolver.LookupIP(ctx, "ip4", addr)
-	if err != nil || len(ips) == 0 {
-		return "", fmt.Errorf("cannot resolve %s to an IPv4 address: %v", addr, err)
+	if err != nil {
+		return "", fmt.Errorf("cannot resolve %s to an IPv4 address: %w", addr, err)
+	}
+	if len(ips) == 0 {
+		return "", fmt.Errorf("cannot resolve %s to an IPv4 address: no IPv4 address found", addr)
 	}
 	return ips[0].String(), nil
 }

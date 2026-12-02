@@ -127,12 +127,16 @@ func TestMigratesOlderSchema(t *testing.T) {
 
 func TestSpecChanged(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "envforge.yaml")
-	os.WriteFile(p, []byte("v1"), 0o644)
+	if err := os.WriteFile(p, []byte("v1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	e := Environment{SpecPath: p, SpecHash: Hash([]byte("v1"))}
 	if SpecChanged(e) {
 		t.Error("unchanged spec reported as changed")
 	}
-	os.WriteFile(p, []byte("v2"), 0o644)
+	if err := os.WriteFile(p, []byte("v2"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if !SpecChanged(e) {
 		t.Error("changed spec not detected")
 	}

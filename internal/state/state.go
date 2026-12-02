@@ -142,11 +142,11 @@ func (s *Store) migrate() error {
 			return err
 		}
 		if _, err := tx.Exec(migrations[i]); err != nil {
-			tx.Rollback()
+			_ = tx.Rollback() // the migration error is what matters
 			return fmt.Errorf("migration %d: %w", i+1, err)
 		}
 		if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, i+1)); err != nil {
-			tx.Rollback()
+			_ = tx.Rollback() // the migration error is what matters
 			return err
 		}
 		if err := tx.Commit(); err != nil {
@@ -223,7 +223,7 @@ func (s *Store) setStatus(env, status, kind string, took time.Duration, detail s
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() // no-op after Commit
 	now := s.timestamp()
 	res, err := tx.Exec(`UPDATE environments SET status = ?, updated_at = ? WHERE name = ?`, status, now, env)
 	if err != nil {
