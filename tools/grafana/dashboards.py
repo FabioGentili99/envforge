@@ -189,11 +189,14 @@ def environment():
            unit="percentunit", maximum=1, thresholds=GREEN_ORANGE_RED,
            desc="The highest memory use relative to its limit across the nodes. At 100% the kernel kills the process (OOM).")
 
+    # Every query is aggregated by node, so `node` is the only label: the merge
+    # transformation joins rows on all labels, and raw cAdvisor series differ in
+    # theirs (metric name, id, image...), which split each node over two rows.
     d.table("Nodes", [
-        f"time() - container_start_time_seconds{{{S}}}",
+        f"max by (node) (time() - container_start_time_seconds{{{S}}})",
         f"sum by (node) (rate(container_cpu_usage_seconds_total{{{S}}}[$__rate_interval]))",
-        f"container_memory_working_set_bytes{{{S}}}",
-        f"container_spec_memory_limit_bytes{{{S}}} > 0"],
+        f"sum by (node) (container_memory_working_set_bytes{{{S}}})",
+        f"max by (node) (container_spec_memory_limit_bytes{{{S}}} > 0)"],
         {"node": "node", "Value #A": "Age", "Value #B": "CPU (cores)", "Value #C": "Memory", "Value #D": "Memory limit"},
         units={"Age": "s", "CPU (cores)": 3, "Memory": "bytes", "Memory limit": "bytes"},
         desc="Age counts from when the container was created; a restart does not reset it.")

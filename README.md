@@ -9,6 +9,14 @@ envforge turns one YAML file into a running distributed system: containerized no
 
 It is built for **learning and experimenting**: data pipelines, microservices, web apps. Watch what really happens when Kafka slows down, a database disappears, or a dependency starts timing out.
 
+![The web UI: the ETL blueprint's topology with a latency fault on Kafka, and the processor's details](docs/images/web-ui-topology.png)
+
+*The ETL blueprint in the web UI: Kafka has a 300ms latency fault (⚡), and the processor is selected.*
+
+![Grafana: the ETL pipeline dashboard, with event latency and flush duration jumping when the fault starts](docs/images/grafana-etl.png)
+
+*The same moment in Grafana. The dashed line marks the fault: event latency and flush duration jump. Consumer lag stops being reported, because the Kafka exporter is slowed down by the fault too.*
+
 ## Features
 
 - **Declarative environments**: one `envforge.yaml` describes nodes, resources, dependencies, ports and volumes. It is validated strictly, with editor completion from a JSON Schema.

@@ -26,7 +26,8 @@ jobs:
       - name: Release notes from CHANGELOG.md
         run: |
           version="${GITHUB_REF_NAME#v}"
-          sh scripts/release-notes.sh "$version" > "$RUNNER_TEMP/notes.md"
+          base="https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/"   # relative links → the tagged files
+          sh scripts/release-notes.sh "$version" CHANGELOG.md "$base" > "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md"
       - uses: goreleaser/goreleaser-action@v6
         with:

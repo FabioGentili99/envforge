@@ -62,8 +62,8 @@ No Pi is on the LAN yet: steps 1-5 are tested against [test/remote-host](../test
 - [x] Release builds with GoReleaser: Windows, Linux, macOS on amd64 and arm64, checksums, reproducible, version stamped ([ADR-0046](adr/0046-release-process.md))
 - [x] Release workflow on `v*` tags: tests, notes from CHANGELOG.md, draft GitHub release
 - [x] User guide ([docs/guide](guide/README.md)) and README for users; [related tools](related-tools.md)
-- [ ] Screenshots or a demo GIF in the README
-- [ ] Repository published on GitHub; CHANGELOG section for 1.0.0; tag `v1.0.0`, review the draft, publish
+- [x] Screenshots in the README and the guide (web UI, Grafana); CHANGELOG section for 1.0.0
+- [ ] Repository published on GitHub; tag `v1.0.0`, review the draft release, publish
 
 ## Ideas (unscheduled)
 

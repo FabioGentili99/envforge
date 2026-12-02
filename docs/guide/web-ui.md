@@ -10,6 +10,8 @@ The UI is part of the binary and listens only on `localhost`.
 
 ## Environments
 
+![The environment list](../images/web-ui-environments.png)
+
 The start page lists every environment with its state, how many nodes run (and where), and how many alerts fire. The platform and host agents are listed separately.
 
 ## An environment's page
@@ -21,9 +23,13 @@ The start page lists every environment with its state, how many nodes run (and w
 
 Everything updates by itself every few seconds.
 
+![An environment's page: topology, node details, chaos, experiments](../images/web-ui-topology.png)
+
 ## Actions
 
 The toolbar starts and stops the environment: **▶ Up**, **↻ Restart** (down, then up), **■ Down**, and **Down + delete data**, which asks you to type the environment's name. The node panel injects **chaos** and **heals** a node, the Chaos panel has **Heal all**, and the Experiments panel runs the experiments found in the spec's `experiments/` folder.
+
+![Confirming a chaos fault, with the equivalent command](../images/web-ui-chaos.png)
 
 Every action asks for confirmation (except up and heal) and shows the **equivalent command**, e.g. `envforge chaos latency --env shop -d 2m users 200ms`. Actions run envforge's own commands in the background, so they do exactly what the CLI does. Their output streams into a console on the page, and **cancel** works like Ctrl+C: an experiment still heals its faults, and `up` rolls back. One action runs at a time per environment.
 

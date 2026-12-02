@@ -37,6 +37,8 @@ While the platform runs, every fault is an annotation on the dashboards, and `en
 | `kill` | SIGKILL, with no graceful shutdown. | Started again after the duration. |
 | `stress` | CPU workers and/or resident memory inside the node's own limits. | Expect throttling, slow responses or an OOM kill. On cgroup v2 hosts (most Pis) use `--neighbor`, which loads the whole host instead. |
 
+A fault hits **every** client of the node, including ones you might not think of. With latency on Kafka, the Kafka exporter slows down too, its scrapes time out, and the consumer-lag graph goes blank for the duration of the fault. Ask yourself whether your monitoring would see the problem it's meant to see.
+
 Network faults are emulated without `tc netem`, because Docker Desktop's kernel doesn't include it. Read [ADR-0034](../adr/0034-chaos-faults.md) and [ADR-0035](../adr/0035-partition-and-stress.md) for the details.
 
 ## Experiments

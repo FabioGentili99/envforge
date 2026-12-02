@@ -405,7 +405,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "time() - container_start_time_seconds{env=\"$env\", node=~\"$node\"}",
+          "expr": "max by (node) (time() - container_start_time_seconds{env=\"$env\", node=~\"$node\"})",
           "legendFormat": "",
           "format": "table",
           "instant": true
@@ -427,7 +427,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "container_memory_working_set_bytes{env=\"$env\", node=~\"$node\"}",
+          "expr": "sum by (node) (container_memory_working_set_bytes{env=\"$env\", node=~\"$node\"})",
           "legendFormat": "",
           "format": "table",
           "instant": true
@@ -438,7 +438,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "container_spec_memory_limit_bytes{env=\"$env\", node=~\"$node\"} > 0",
+          "expr": "max by (node) (container_spec_memory_limit_bytes{env=\"$env\", node=~\"$node\"} > 0)",
           "legendFormat": "",
           "format": "table",
           "instant": true
