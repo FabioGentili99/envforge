@@ -17,6 +17,9 @@ type Facts struct {
 	Memory        int64 // bytes
 	CgroupVersion string
 	CgroupDriver  string
+	// NoMemoryLimit is set when the kernel can't enforce memory limits (the
+	// memory cgroup is disabled, as on some Raspberry Pi OS kernels).
+	NoMemoryLimit bool
 }
 
 // Infoer is the part of the Docker client that reports host facts.
@@ -34,6 +37,7 @@ func GetFacts(ctx context.Context, d Infoer) (Facts, error) {
 	return Facts{
 		ServerVersion: i.ServerVersion, OS: i.OperatingSystem, Kernel: i.KernelVersion, Arch: i.Architecture,
 		CPUs: i.NCPU, Memory: i.MemTotal, CgroupVersion: i.CgroupVersion, CgroupDriver: string(i.CgroupDriver),
+		NoMemoryLimit: !i.MemoryLimit,
 	}, nil
 }
 
@@ -55,6 +59,10 @@ func (f Facts) Warnings() []string {
 	var w []string
 	if f.Platform() == "linux/arm/v7" {
 		w = append(w, "32-bit ARM: envforge needs a 64-bit OS on Raspberry Pis (ADR-0016)")
+	}
+	if f.NoMemoryLimit {
+		w = append(w, "memory limits are not enforced (memory cgroup disabled): on Raspberry Pi OS add "+
+			"`cgroup_enable=memory cgroup_memory=1` to /boot/firmware/cmdline.txt and reboot")
 	}
 	if f.CgroupVersion == "2" {
 		w = append(w, "cgroup v2: `chaos stress` needs --neighbor on this host (ADR-0035)")

@@ -5,23 +5,24 @@
 [![CI](https://github.com/FabioGentili99/envforge/actions/workflows/ci.yml/badge.svg)](https://github.com/FabioGentili99/envforge/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Status: early development.** Single-host environments, their observability and chaos testing work (Phases 1-3 complete: metrics, logs, alerts, dashboards, fault injection, experiments); Raspberry Pi hosts are next. See the [roadmap](docs/roadmap.md).
+envforge turns one YAML file into a running distributed system: containerized nodes with their own resources, software and code, on a network where they find each other by name, even across machines. You also get metrics, centralized logs, alerts, failure injection, experiments and a web UI.
 
-envforge turns a single YAML file into a running distributed system: N containerized nodes with their own
-resources, software and code, on a shared network with DNS, plus metrics, centralized logs, alerts and failure injection.
-It is built for **learning and experimenting**: data pipelines, microservices, web apps.
+It is built for **learning and experimenting**: data pipelines, microservices, web apps. Watch what really happens when Kafka slows down, a database disappears, or a dependency starts timing out.
 
-## Features (planned)
+## Features
 
-- **Declarative environments**: one `envforge.yaml` describes nodes, resources, software and networking
-- **Code from git, built as images**: multi-arch builds for amd64 and arm64 (Raspberry Pi)
-- **Service catalog**: Kafka, Postgres, Redis, Nginx, ... with health checks and dashboards included
-- **Dependency-aware startup**: `dependsOn` + health checks
-- **Multi-host**: local machine + Raspberry Pis, nodes reach each other by name across hosts
-- **Observability out of the box**: Prometheus, Grafana, Loki, Alertmanager, with history kept after teardown
-- **Chaos testing**: latency, packet loss, partitions, kill/pause nodes
-- **Editor support**: JSON Schema for autocompletion and validation in VS Code (`envforge schema`)
-- **Snapshots and blueprints**, CLI + local Web UI
+- **Declarative environments**: one `envforge.yaml` describes nodes, resources, dependencies, ports and volumes. It is validated strictly, with editor completion from a JSON Schema.
+- **Your code, built as images**: from a local folder or a git repository. On a Raspberry Pi the image is built on the Pi itself.
+- **Service catalog**: Kafka, Postgres, Redis and nginx, with health checks, exporters and dashboards included.
+- **Dependency-aware startup**: nodes start in waves once their dependencies are healthy. A failed start is rolled back, and `down` stops nodes gracefully in reverse order.
+- **Observability out of the box**: Prometheus, Loki, Grafana and Alertmanager. Logs stay readable after `down`, and your services' own metrics are collected automatically.
+- **Chaos**: latency, packet loss, partitions, pause, kill, CPU and memory stress, all self-reverting and visible on the dashboards.
+- **Experiments as code**: a hypothesis, faults and checks over metrics, with a PASSED or FAILED verdict.
+- **Multi-host**: one environment spread over your computer and Raspberry Pis, over plain SSH, with no cluster to set up.
+- **Snapshots**: save and restore an environment's data.
+- **Blueprints**: runnable starter projects (`envforge init`).
+- **Web UI**: an interactive topology, live logs, actions and a spec editor.
+- **One binary**: for Windows, Linux and macOS, with nothing else to install besides Docker.
 
 ## Example
 
@@ -29,85 +30,65 @@ It is built for **learning and experimenting**: data pipelines, microservices, w
 apiVersion: envforge/v1
 name: etl
 nodes:
+  - name: kafka
+    service: kafka                        # from the built-in catalog
   - name: source-orders
     build: { path: ./sources/orders }     # or { git: https://github.com/... }
     dependsOn: [kafka]
-    healthcheck: { cmd: test -f /tmp/healthy }
-  - name: kafka
-    service: kafka                        # from the built-in catalog
-    ports: ["29092"]
   - name: processor
     build: { path: ./processor }
     dependsOn: [kafka, warehouse]         # starts once both are healthy
+    metrics: { port: 8000 }               # scraped automatically
   - name: warehouse
     service: postgres
     params: { user: etl, password: "${PG_PASSWORD:-etl}", database: analytics }
-    volumes: ["./init:/docker-entrypoint-initdb.d:ro"]
+    host: pi1                             # runs on a Raspberry Pi
+    ports: ["5432:5432"]                  # same number: the processor reaches it as warehouse:5432
+    resources: { memory: 256Mi }
 ```
 
 ```sh
-envforge up        # build, create, start in dependency order
-envforge status    # nodes, health, endpoints
-envforge chaos latency kafka 200ms --duration 2m   # every response of kafka 200ms slower
+envforge up                                         # build, create, start in dependency order
+envforge chaos latency kafka 200ms --duration 2m    # every response of kafka 200ms slower
+envforge experiment run experiments/kafka-latency.yaml
+envforge ui --open                                  # topology, live logs, actions
 envforge down
 ```
 
-This is a trimmed version of the runnable [ETL example](examples/etl-pipeline/README.md); all examples are in [`examples/`](examples/README.md). Where it is heading: [`docs/vision/etl-pipeline.yaml`](docs/vision/etl-pipeline.yaml).
+This is a variant of the runnable [ETL example](examples/etl-pipeline/README.md), with the warehouse moved to a Pi for illustration.
 
-## Try it
+## Install
 
-Requires Go and a running Docker daemon.
-
-```sh
-go build -o bin/envforge ./cmd/envforge
-./bin/envforge blueprint list                     # etl-pipeline, microservices, web-app
-./bin/envforge init microservices myshop          # a runnable starter project
-cd myshop && ../bin/envforge up
-```
-
-Or run the examples in place:
+Download the archive for your system from the [releases page](https://github.com/FabioGentili99/envforge/releases), unpack it and put `envforge` on your PATH. You need Docker: Docker Desktop, or Docker Engine on Linux. Details, checksums and building from source are covered in [Install](docs/guide/install.md).
 
 ```sh
-go build -o bin/envforge ./cmd/envforge
-./bin/envforge plan   -f examples/hello-deps/envforge.yaml   # dependency waves
-./bin/envforge up     -f examples/hello-deps/envforge.yaml   # db first, app once db is healthy
-./bin/envforge logs   -f examples/hello-deps/envforge.yaml --follow
-./bin/envforge exec   -f examples/hello-deps/envforge.yaml db psql -U postgres
-./bin/envforge status -f examples/hello-deps/envforge.yaml
-./bin/envforge down   -f examples/hello-deps/envforge.yaml
-./bin/envforge list                                            # all environments
-./bin/envforge doctor                                          # check setup, find leftovers
-```
-
-Metrics and logs for every environment on the host (Prometheus, Loki, Grafana; history kept after `down`):
-
-```sh
-./bin/envforge platform up        # then open http://localhost:3000
-./bin/envforge up -f examples/etl-pipeline/envforge.yaml       # prints its dashboard link
-./bin/envforge down -f examples/etl-pipeline/envforge.yaml
-./bin/envforge logs --env etl processor                        # still there, read from Loki
-./bin/envforge alerts                                          # node down, memory near limit, Kafka lag...
-./bin/envforge chaos pause --env etl processor -d 15s           # break something, watch dashboards and alerts
-./bin/envforge experiment run --env etl examples/etl-pipeline/experiments/processor-crash.yaml   # hypothesis, fault, verdict
-./bin/envforge snapshot save --env etl before-change               # and later: snapshot restore
-./bin/envforge ui --open                                         # web UI: topology, logs, actions, spec editor
-./bin/envforge platform down      # history is kept (--volumes deletes it)
-```
-
-Remote hosts (Raspberry Pis) over SSH, in progress (Phase 4):
-
-```sh
-./bin/envforge host add pi1 pi@192.168.1.61 pi@192.168.1.60   # Ethernet first, Wi-Fi as fallback
-./bin/envforge host check pi1                                    # Docker, arm64, memory, cgroup version
-./bin/envforge host bootstrap pi1                                # metrics, logs and temperature on the dashboards
+envforge version
+envforge doctor                                 # is Docker ready?
+envforge init microservices myshop && cd myshop
+envforge up
 ```
 
 ## Documentation
 
-- [Architecture](docs/architecture.md)
-- [Architecture Decision Records](docs/adr/README.md)
-- [Roadmap](docs/roadmap.md)
+- **[User guide](docs/guide/README.md)**:
+  [install](docs/guide/install.md),
+  [first environment](docs/guide/first-environment.md),
+  [the spec](docs/guide/spec.md),
+  [observability](docs/guide/observability.md),
+  [chaos and experiments](docs/guide/chaos.md),
+  [Raspberry Pis](docs/guide/hosts.md),
+  [web UI](docs/guide/web-ui.md),
+  [snapshots](docs/guide/snapshots.md),
+  [troubleshooting](docs/guide/troubleshooting.md)
+- [Examples](examples/README.md): small focused examples and the three blueprints
+- [Related tools](docs/related-tools.md): Kurtosis, Compose, Pumba, Chaos Toolkit, Containerlab… and how envforge differs
+- [Architecture](docs/architecture.md) and the [decision records](docs/adr/README.md): why it works the way it does
+- [Roadmap](docs/roadmap.md) and [changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md)
+
+## Status
+
+Version 1 covers single-host and multi-host environments, observability, chaos, experiments, snapshots, blueprints and the web UI. Everything is tested against Docker Desktop on Windows. Multi-host is tested with a containerized stand-in for a Raspberry Pi; validation on a real Raspberry Pi 3B is the remaining item. Feedback from real Pis, Linux and macOS is welcome.
 
 ## License
 

@@ -11,7 +11,7 @@ Phase 5 includes a web UI. Open question OQ2 asked which stack to use. The optio
 - update live;
 - draw the topology, including nodes on remote hosts ([ADR-0039](0039-multi-host-environments.md)).
 
-envforge is a single binary that users download ([ADR-0002](0002-language-go.md)), so building it must not require Node.js, and the UI must not need a separate server.
+envforge is a single binary that users download ([ADR-0018](0018-embed-assets-in-single-binary.md)), so building it must not require Node.js, and the UI must not need a separate server.
 
 ## Decision
 

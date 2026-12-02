@@ -8,7 +8,7 @@ LDFLAGS := -s -w \
 	-X $(PKG)/internal/version.Commit=$(COMMIT) \
 	-X $(PKG)/internal/version.Date=$(DATE)
 
-.PHONY: help build build-all test test-rules dashboards ui cover lint fmt tidy clean
+.PHONY: help build build-all test test-rules dashboards ui release-snapshot cover lint fmt tidy clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-10s %s\n",$$1,$$2}'
@@ -36,6 +36,11 @@ dashboards: ## Regenerate the Grafana dashboards from tools/grafana/dashboards.p
 
 ui: ## Rebuild the web UI into internal/ui/dist (needs Node.js 20+; commit the result)
 	cd web && npm ci && npm run build
+
+GORELEASER_IMAGE := goreleaser/goreleaser:v2.20.3
+
+release-snapshot: ## Build every release archive into dist/ without publishing (needs Docker)
+	docker run --rm -v "$(CURDIR):/src" -w /src -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' $(GORELEASER_IMAGE) release --snapshot --clean
 
 cover: ## Run tests with coverage report
 	go test -coverprofile=coverage.out ./...

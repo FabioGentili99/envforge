@@ -74,8 +74,13 @@ func Load(userDir string) (*Catalog, error) {
 	return c, nil
 }
 
-// DefaultUserDir returns ~/.envforge/catalog, or "" if the home directory is unknown.
+// DefaultUserDir returns <ENVFORGE_HOME>/catalog (default ~/.envforge/catalog),
+// or "" if the home directory is unknown. Like the rest of envforge's files, it
+// follows ENVFORGE_HOME.
 func DefaultUserDir() string {
+	if h := os.Getenv("ENVFORGE_HOME"); h != "" {
+		return filepath.Join(h, "catalog")
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""

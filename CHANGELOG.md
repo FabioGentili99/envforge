@@ -140,10 +140,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   jobs with live output; one at a time per environment. Every confirmation shows the equivalent command.
   Changing requests need an `X-Envforge` header (CSRF guard); `envforge ui --read-only` turns actions off.
 - `spec.LoadData`: load a spec from content as if saved at a path (used to validate unsaved edits).
+- Phase 6 (ADR-0046): GoReleaser builds for Windows, Linux and macOS (amd64, arm64) with checksums; a
+  release workflow on `v*` tags that tests, takes the notes from CHANGELOG.md and creates a draft release;
+  `make release-snapshot`; `scripts/release-notes.sh`.
+- User guide (`docs/guide/`): install, first environment, spec reference, observability, chaos and
+  experiments, hosts and Raspberry Pis, web UI, snapshots, troubleshooting. `docs/related-tools.md`
+  compares envforge with Kurtosis, Testground, Compose, Pumba, Toxiproxy, Chaos Toolkit, Containerlab
+  and others. README rewritten for users.
+- `host check` warns when a host can't enforce memory limits (memory cgroup disabled, as on some Raspberry
+  Pi OS kernels) and says how to enable it.
 - `examples/etl-pipeline`: the processor survives losing its partitions during a commit (found with
   `chaos pause`) and counts it in `etl_commit_failures_total`.
 
 ### Changed
+- The user catalog folder follows `ENVFORGE_HOME` (`<ENVFORGE_HOME>/catalog`), like every other envforge file.
 - `envforge down` stops nodes gracefully (SIGTERM, then SIGKILL after the stop timeout) in reverse
   dependency order before removing them, so consumers can commit and leave their groups (ADR-0030).
   The rollback of a failed `up` still kills immediately.

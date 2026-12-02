@@ -1,0 +1,65 @@
+# GoReleaser configuration (ADR-0046). The release workflow runs it on a v* tag:
+#   git tag -a v1.0.0 -m v1.0.0 && git push origin v1.0.0
+# Try it locally without publishing anything:
+#   make release-snapshot      # → dist/
+version: 2
+
+project_name: envforge
+
+before:
+  hooks:
+    - go mod download
+
+builds:
+  - id: envforge
+    main: ./cmd/envforge
+    binary: envforge
+    env:
+      - CGO_ENABLED=0 # the SQLite driver is pure Go: static binaries, no C toolchain
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/FabioGentili99/envforge/internal/version.Version={{ .Version }}
+      - -X github.com/FabioGentili99/envforge/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/FabioGentili99/envforge/internal/version.Date={{ .CommitDate }}
+    mod_timestamp: "{{ .CommitTimestamp }}" # reproducible builds
+    goos: [windows, linux, darwin]
+    # No 32-bit ARM: Raspberry Pis need a 64-bit OS (ADR-0016), and so does
+    # envforge itself if you run it on one.
+    goarch: [amd64, arm64]
+
+archives:
+  - id: envforge
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    # envforge_1.0.0_linux_arm64.tar.gz, envforge_1.0.0_windows_amd64.zip, ...
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot+{{ .ShortCommit }}"
+
+# Release notes come from CHANGELOG.md (the workflow passes --release-notes).
+changelog:
+  disable: true
+
+release:
+  github:
+    owner: FabioGentili99
+    name: envforge
+  draft: true # review the draft on GitHub, then publish it
+  prerelease: auto # v1.1.0-rc.1 is marked as a pre-release
+  footer: |
+    **Install**: download the archive for your system, unpack it and put `envforge` on your PATH.
+    Check the download with `sha256sum -c checksums.txt --ignore-missing`.
+    See the [user guide](https://github.com/FabioGentili99/envforge/blob/{{ .Tag }}/docs/guide/README.md).

@@ -50,3 +50,4 @@ ADRs are never deleted. Superseded ones are marked as such.
 | [0043](0043-snapshots.md) | Snapshots: volumes copied through the Docker archive API | Accepted |
 | [0044](0044-web-ui.md) | Web UI: an embedded single-page app, read-only first | Accepted |
 | [0045](0045-ui-actions.md) | Web UI actions: envforge's own commands, run as jobs | Accepted |
+| [0046](0046-release-process.md) | Releases: GoReleaser on a tag, draft first | Accepted |

@@ -218,3 +218,10 @@ func TestUserCatalogOverridesBuiltin(t *testing.T) {
 		t.Errorf("error = %v, want name/folder mismatch", err)
 	}
 }
+
+func TestUserDirFollowsEnvforgeHome(t *testing.T) {
+	t.Setenv("ENVFORGE_HOME", filepath.Join("x", "home"))
+	if got, want := DefaultUserDir(), filepath.Join("x", "home", "catalog"); got != want {
+		t.Errorf("DefaultUserDir() = %q, want %q", got, want)
+	}
+}

@@ -8,7 +8,7 @@
 | **3: Chaos** | Test resilience | kill / pause / restart, latency, loss, partition, stress, heal; Grafana annotations; experiments as code | ✅ Done |
 | **4: Multi-host (Raspberry Pi 3B)** | Real distribution | [ADR-0009](adr/0009-cross-host-networking.md) port-routed network driver; `host add/bootstrap`; SSH Docker clients; builds on the target host; placement + per-host budget validation | ✅ Done, real-Pi validation pending |
 | **5: UX** | Comfort | Web UI (topology, status, YAML editor, Grafana links); blueprints (etl-pipeline, microservices, web-app); snapshots save/restore | ✅ Done |
-| **6: Release** | Publish v1.0.0 | User guide, GoReleaser binaries (windows/amd64, linux/amd64, linux/arm64), demo GIF, tagged release | ⬜ |
+| **6: Release** | Publish v1.0.0 | User guide, GoReleaser binaries (Windows, Linux, macOS; amd64 and arm64), demo GIF, tagged release | ⬜ In progress |
 
 ### Phase 1 progress
 
@@ -56,6 +56,14 @@ No Pi is on the LAN yet: steps 1-5 are tested against [test/remote-host](../test
 - [x] Snapshots: `snapshot save|restore|list|delete`; volumes on every host via the Docker archive API, crash-consistent when live (nodes paused), clean after `down`; checksums ([ADR-0043](adr/0043-snapshots.md))
 - [x] Web UI: `envforge ui`, an embedded single-page app on localhost: environment list; interactive topology by host with live state, health and faults; live logs; alerts, faults, snapshots, history; Grafana links ([ADR-0044](adr/0044-web-ui.md))
 - [x] Web UI actions: up/down/restart, chaos and heal, experiments, spec editor with live validation; envforge's own commands run as cancellable jobs; CSRF guard ([ADR-0045](adr/0045-ui-actions.md))
+
+### Phase 6 progress
+
+- [x] Release builds with GoReleaser: Windows, Linux, macOS on amd64 and arm64, checksums, reproducible, version stamped ([ADR-0046](adr/0046-release-process.md))
+- [x] Release workflow on `v*` tags: tests, notes from CHANGELOG.md, draft GitHub release
+- [x] User guide ([docs/guide](guide/README.md)) and README for users; [related tools](related-tools.md)
+- [ ] Screenshots or a demo GIF in the README
+- [ ] Repository published on GitHub; CHANGELOG section for 1.0.0; tag `v1.0.0`, review the draft, publish
 
 ## Ideas (unscheduled)
 

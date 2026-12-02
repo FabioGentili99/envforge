@@ -50,3 +50,13 @@ If the service has a Prometheus exporter, declare it as `exporter:` and consider
 - **Alert rules** live in `platform/prometheus/rules/`; add a promtool test case for every rule, including the
   situations that must not fire, and run `make test-rules` (needs Docker).
 - Platform files are embedded in the binary: rebuild envforge before `envforge platform up` to try a change.
+
+## Making a release
+
+Releases are built by GoReleaser when a version tag is pushed ([ADR-0046](docs/adr/0046-release-process.md)):
+
+1. In `CHANGELOG.md`, move the *Unreleased* entries into a `## [X.Y.Z] - YYYY-MM-DD` section and commit.
+2. Optionally, `make release-snapshot` builds every archive into `dist/` locally (needs Docker).
+3. `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`.
+4. The *Release* workflow tests, builds and creates a **draft** release with that section as notes.
+   Review it on GitHub, then publish it.

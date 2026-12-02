@@ -134,3 +134,10 @@ func TestExecArgsQuoteTheRemoteCommand(t *testing.T) {
 		t.Error("an empty argument must survive as ''")
 	}
 }
+
+func TestMemoryLimitWarning(t *testing.T) {
+	w := strings.Join(Facts{Arch: "aarch64", Memory: 4 << 30, CgroupVersion: "2", NoMemoryLimit: true}.Warnings(), "\n")
+	if !strings.Contains(w, "cgroup_enable=memory") {
+		t.Errorf("warnings %q lack the memory cgroup fix", w)
+	}
+}
